@@ -1,5 +1,5 @@
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../network/data/services/network_info_service.dart';
@@ -7,7 +7,8 @@ import '../../network/data/services/connectivity_service.dart';
 import '../../network/data/services/internet_service.dart';
 import '../../monitoring/data/services/latency_service.dart';
 
-import '../../network/data/services/speed_test_service.dart';
+import '../../network/data/services/cloudflare_speed_test_service.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -21,14 +22,14 @@ class _DashboardPageState extends State<DashboardPage> {
   final ConnectivityService _connectivityService = ConnectivityService();
   final InternetService _internetService = InternetService();
   final LatencyService _latencyService = LatencyService();
-  final SpeedTestService _speedTestService = SpeedTestService();
+  final CloudflareSpeedTestService _cloudflareService =
+    CloudflareSpeedTestService(); 
 
     double? _downloadMbps;
     double? _uploadMbps;
     bool _isTestingSpeed = false;
     String? _speedTestError;
     String _speedTestStage = '';
-    double _speedTestProgress = 0;
       int? _latencyMs;
   bool? _internetAvailable;
   bool? _networkAvailable;
@@ -40,11 +41,66 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _isLoading = false;
   String? _message;
 
-  @override
-  void initState() {
-    super.initState();
-    _refreshNetworkInfo();
-  }
+ 
+@override
+void initState() {
+  super.initState();
+
+  _cloudflareService.results.addListener(_onCloudflareResults);
+  _cloudflareService.status.addListener(_onCloudflareStatus);
+  _cloudflareService.error.addListener(_onCloudflareError);
+
+  _refreshNetworkInfo();
+}
+
+
+void _onCloudflareResults() {
+  final result = _cloudflareService.results.value;
+  if (!mounted || result == null) return;
+
+  setState(() {
+    final download = result['downloadBps'];
+    final upload = result['uploadBps'];
+    final latency = result['latencyMs'];
+
+    _downloadMbps =
+        download is num ? download.toDouble() / 1000000 : null;
+
+    _uploadMbps =
+        upload is num ? upload.toDouble() / 1000000 : null;
+
+    if (latency is num) {
+      _latencyMs = latency.round();
+    }
+
+    _isTestingSpeed = false;
+    _speedTestStage = 'Test completed';
+  });
+}
+
+void _onCloudflareStatus() {
+  if (!mounted) return;
+
+  setState(() {
+    _speedTestStage = _cloudflareService.status.value;
+
+    if (_speedTestStage == 'Test completed') {
+      _isTestingSpeed = false;
+    }
+  });
+}
+
+void _onCloudflareError() {
+  if (!mounted) return;
+
+  final message = _cloudflareService.error.value;
+  if (message == null) return;
+
+  setState(() {
+    _speedTestError = message;
+  });
+}
+
 
   Future<void> _refreshNetworkInfo() async {
     setState(() {
@@ -119,48 +175,28 @@ class _DashboardPageState extends State<DashboardPage> {
     return value;
   }
 
-  Future<void> _runSpeedTest() async {
+
+Future<void> _runSpeedTest() async {
   setState(() {
     _isTestingSpeed = true;
     _speedTestError = null;
-    _speedTestStage = 'Preparing test...';
-    _speedTestProgress = 0;
+    _speedTestStage = 'Preparing Cloudflare test...';
   });
 
   try {
-    final result = await _speedTestService.runTest(
-      onProgress: (stage, progress) {
-        if (!mounted) return;
+    await _cloudflareService.startTest();
 
-        setState(() {
-          _speedTestStage =
-              stage == 'download' ? 'Testing download...' : 'Testing upload...';
-          _speedTestProgress = progress;
-        });
-      },
-    );
-
-    if (!mounted) return;
-
-    setState(() {
-      _downloadMbps = result.downloadMbps;
-      _uploadMbps = result.uploadMbps;
-    });
+    // Results will be received through the WebView listener.
   } catch (e) {
     if (!mounted) return;
 
     setState(() {
-      _speedTestError =
-          'Speed test failed. Check your internet connection and try again.';
+      _speedTestError = 'Could not start Cloudflare speed test: $e';
+      _isTestingSpeed = false;
     });
-  } finally {
-    if (mounted) {
-      setState(() {
-        _isTestingSpeed = false;
-      });
-    }
   }
 }
+
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +206,14 @@ class _DashboardPageState extends State<DashboardPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        SizedBox(
+          width: 1,
+          height: 1,
+          child: WebViewWidget(
+            controller: _cloudflareService.controller,
+          ),
+        ),
+
         Text(
           'Your network at a glance',
           style: Theme.of(context).textTheme.titleMedium,
@@ -385,7 +429,7 @@ const SizedBox(height: 12),
 
         if (_isTestingSpeed) ...[
           const SizedBox(height: 12),
-          LinearProgressIndicator(value: _speedTestProgress),
+          const LinearProgressIndicator(),
         ],
 
         if (_speedTestError != null) ...[
@@ -427,6 +471,18 @@ const SizedBox(height: 12),
       ],
     );
   }
+
+@override
+void dispose() {
+  _cloudflareService.results.removeListener(_onCloudflareResults);
+  _cloudflareService.status.removeListener(_onCloudflareStatus);
+  _cloudflareService.error.removeListener(_onCloudflareError);
+
+  _cloudflareService.dispose();
+
+  super.dispose();
+}
+
 }
 
 class _NetworkInfoRow extends StatelessWidget {
