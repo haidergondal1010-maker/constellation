@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "dev.haidergondal1010maker.constellation"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

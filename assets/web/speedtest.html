@@ -1,0 +1,114 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Constellation Speed Test</title>
+</head>
+<body>
+  <p id="status">Ready</p>
+
+  <script type="module">
+    import SpeedTest from
+      'https://cdn.jsdelivr.net/npm/@cloudflare/speedtest@1.17.0/+esm';
+
+    let engine;
+    window.cloudflareEngine = null;
+
+    function sendToFlutter(type, data) {
+      if (window.SpeedTestChannel) {
+        window.SpeedTestChannel.postMessage(
+          JSON.stringify({ type, data })
+        );
+      }
+    }
+
+    function createEngine() {
+      engine = new SpeedTest({
+        autoStart: false,
+
+        // Stop the test after 90 seconds at most.
+        abortTestDuration: 90000,
+
+        // Disable additional loaded-latency measurements.
+        measureDownloadLoadedLatency: false,
+        measureUploadLoadedLatency: false,
+
+        // Shorter measurement sequence.
+        measurements: [
+          { type: 'latency', numPackets: 1 },
+
+          {
+            type: 'download',
+            bytes: 1e5,
+            count: 1,
+            bypassMinDuration: true
+          },
+
+          { type: 'latency', numPackets: 10 },
+
+          { type: 'download', bytes: 1e6, count: 3 },
+          { type: 'upload', bytes: 1e6, count: 3 },
+
+          { type: 'download', bytes: 1e7, count: 2 },
+          { type: 'upload', bytes: 1e7, count: 2 }
+        ]
+      });
+
+      window.cloudflareEngine = engine;
+
+      engine.onRunningChange = (running) => {
+        document.getElementById('status').textContent =
+          running ? 'Testing...' : 'Stopped';
+
+        sendToFlutter('running', { running });
+      };
+
+      engine.onResultsChange = ({ type }) => {
+        document.getElementById('status').textContent =
+          'Measuring ' + type + '...';
+
+        sendToFlutter('progress', {
+          measurement: type
+        });
+      };
+
+      engine.onFinish = (results) => {
+        const summary = results.getSummary();
+
+        sendToFlutter('finished', {
+          downloadBps: summary.download,
+          uploadBps: summary.upload,
+          latencyMs: summary.latency,
+          jitterMs: summary.jitter,
+          downloadLoadedLatencyMs: summary.downLoadedLatency,
+          uploadLoadedLatencyMs: summary.upLoadedLatency
+        });
+
+        document.getElementById('status').textContent =
+          'Test completed';
+      };
+
+      engine.onError = (error, status) => {
+        sendToFlutter('error', {
+          message: String(error),
+          status: status ?? null
+        });
+      };
+    }
+
+    window.startCloudflareTest = () => {
+      if (!engine || engine.isFinished) {
+        createEngine();
+      }
+
+      engine.play();
+    };
+
+    createEngine();
+
+    sendToFlutter('ready', {});
+  </script>
+</body>
+</html>
