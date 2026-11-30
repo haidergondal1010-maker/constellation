@@ -43,7 +43,7 @@ Constellation is being developed using a feature-based, layered architecture int
 - Android platform integration
 - Router-specific adapters
 
-The architecture will evolve as the project requirements become clearer. See [`docs/architecture.md`](docs/architecture.md) once the initial architecture document has been added.
+The architecture will evolve as the project requirements become clearer. See [`docs/architecture.md`](docs/architecture.md) for the current architecture overview.
 
 ## Getting Started
 
