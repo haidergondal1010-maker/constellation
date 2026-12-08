@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -23,13 +22,13 @@ class _DashboardPageState extends State<DashboardPage> {
   final LatencyService _latencyService = LatencyService();
   final SpeedTestService _speedTestService = SpeedTestService();
 
-    double? _downloadMbps;
-    double? _uploadMbps;
-    bool _isTestingSpeed = false;
-    String? _speedTestError;
-    String _speedTestStage = '';
-    double _speedTestProgress = 0;
-      int? _latencyMs;
+  double? _downloadMbps;
+  double? _uploadMbps;
+  bool _isTestingSpeed = false;
+  String? _speedTestError;
+  String _speedTestStage = '';
+  double _speedTestProgress = 0;
+  int? _latencyMs;
   bool? _internetAvailable;
   bool? _networkAvailable;
 
@@ -70,14 +69,12 @@ class _DashboardPageState extends State<DashboardPage> {
         });
       }
 
-      final networkAvailable =
-    await _connectivityService.isConnectedToNetwork();
+      final networkAvailable = await _connectivityService
+          .isConnectedToNetwork();
 
-    final internetAvailable =
-    await _internetService.isInternetAvailable();
+      final internetAvailable = await _internetService.isInternetAvailable();
 
-    final latency = await _latencyService.measureLatency();
-
+      final latency = await _latencyService.measureLatency();
 
       final results = await Future.wait([
         _networkService.getWifiName(),
@@ -127,47 +124,48 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _runSpeedTest() async {
-  setState(() {
-    _isTestingSpeed = true;
-    _speedTestError = null;
-    _speedTestStage = 'Preparing test...';
-    _speedTestProgress = 0;
-  });
-
-  try {
-    final result = await _speedTestService.runTest(
-      onProgress: (stage, progress) {
-        if (!mounted) return;
-
-        setState(() {
-          _speedTestStage =
-              stage == 'download' ? 'Testing download...' : 'Testing upload...';
-          _speedTestProgress = progress;
-        });
-      },
-    );
-
-    if (!mounted) return;
-
     setState(() {
-      _downloadMbps = result.downloadMbps;
-      _uploadMbps = result.uploadMbps;
+      _isTestingSpeed = true;
+      _speedTestError = null;
+      _speedTestStage = 'Preparing test...';
+      _speedTestProgress = 0;
     });
-  } catch (e) {
-    if (!mounted) return;
 
-    setState(() {
-      _speedTestError =
-          'Speed test failed. Check your internet connection and try again.';
-    });
-  } finally {
-    if (mounted) {
+    try {
+      final result = await _speedTestService.runTest(
+        onProgress: (stage, progress) {
+          if (!mounted) return;
+
+          setState(() {
+            _speedTestStage = stage == 'download'
+                ? 'Testing download...'
+                : 'Testing upload...';
+            _speedTestProgress = progress;
+          });
+        },
+      );
+
+      if (!mounted) return;
+
       setState(() {
-        _isTestingSpeed = false;
+        _downloadMbps = result.downloadMbps;
+        _uploadMbps = result.uploadMbps;
       });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _speedTestError =
+            'Speed test failed. Check your internet connection and try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isTestingSpeed = false;
+        });
+      }
     }
   }
-}
 
   @override
   Widget build(BuildContext context) {
@@ -183,54 +181,51 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
         const SizedBox(height: 16),
 
-        
-Card(
-  child: ListTile(
-    leading: Icon(
-      _networkAvailable == true
-          ? Icons.cloud_done_outlined
-          : _networkAvailable == false
-              ? Icons.cloud_off_outlined
-              : Icons.cloud_outlined,
-    ),
-    title: const Text('Connection status'),
-    subtitle: Text(
-      _isLoading && _networkAvailable == null
-          ? 'Checking connection...'
-          : _networkAvailable == true
-              ? 'A network connection is available'
-              : _networkAvailable == false
+        Card(
+          child: ListTile(
+            leading: Icon(
+              _networkAvailable == true
+                  ? Icons.cloud_done_outlined
+                  : _networkAvailable == false
+                  ? Icons.cloud_off_outlined
+                  : Icons.cloud_outlined,
+            ),
+            title: const Text('Connection status'),
+            subtitle: Text(
+              _isLoading && _networkAvailable == null
+                  ? 'Checking connection...'
+                  : _networkAvailable == true
+                  ? 'A network connection is available'
+                  : _networkAvailable == false
                   ? 'No network connection detected'
                   : 'Not checked',
-    ),
-  ),
-),
+            ),
+          ),
+        ),
 
-
-Card(
-  child: ListTile(
-    leading: Icon(
-      _internetAvailable == true
-          ? Icons.public
-          : _internetAvailable == false
-              ? Icons.public_off
-              : Icons.language,
-    ),
-    title: const Text('Internet access'),
-    subtitle: Text(
-      _isLoading && _internetAvailable == null
-          ? 'Checking internet access...'
-          : _internetAvailable == true
-              ? 'Internet is reachable'
-              : _internetAvailable == false
+        Card(
+          child: ListTile(
+            leading: Icon(
+              _internetAvailable == true
+                  ? Icons.public
+                  : _internetAvailable == false
+                  ? Icons.public_off
+                  : Icons.language,
+            ),
+            title: const Text('Internet access'),
+            subtitle: Text(
+              _isLoading && _internetAvailable == null
+                  ? 'Checking internet access...'
+                  : _internetAvailable == true
+                  ? 'Internet is reachable'
+                  : _internetAvailable == false
                   ? 'Internet could not be reached'
                   : 'Not checked',
-    ),
-  ),
-),
+            ),
+          ),
+        ),
 
-const SizedBox(height: 12),
-
+        const SizedBox(height: 12),
 
         Card(
           child: Padding(
@@ -312,18 +307,12 @@ const SizedBox(height: 12),
 
         if (_message != null) ...[
           const SizedBox(height: 8),
-          Text(
-            _message!,
-            style: TextStyle(color: colors.error),
-          ),
+          Text(_message!, style: TextStyle(color: colors.error)),
         ],
 
         const SizedBox(height: 24),
 
-        Text(
-          'Performance',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+        Text('Performance', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
 
         Wrap(
@@ -335,13 +324,11 @@ const SizedBox(height: 12),
               child: _MetricCard(
                 icon: Icons.speed,
                 label: 'Latency',
-                value: _isLoading
-               ? '...'
-              : _latencyMs?.toString() ?? '--',
+                value: _isLoading ? '...' : _latencyMs?.toString() ?? '--',
                 unit: 'ms',
               ),
             ),
-            
+
             SizedBox(
               width: cardWidth,
               child: _MetricCard(
@@ -376,7 +363,7 @@ const SizedBox(height: 12),
             ),
           ],
         ),
-        
+
         const SizedBox(height: 16),
 
         SizedBox(
@@ -399,19 +386,13 @@ const SizedBox(height: 12),
           const SizedBox(height: 8),
           Text(
             _speedTestError!,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.error,
-            ),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],
 
-
         const SizedBox(height: 24),
 
-        Text(
-          'Recent activity',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+        Text('Recent activity', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
 
         const Card(

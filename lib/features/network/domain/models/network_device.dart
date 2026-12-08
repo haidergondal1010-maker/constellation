@@ -1,4 +1,3 @@
-
 class NetworkDevice {
   final String id;
   final String ipAddress;

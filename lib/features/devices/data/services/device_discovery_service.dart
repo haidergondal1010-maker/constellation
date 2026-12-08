@@ -64,8 +64,9 @@ class DeviceDiscoveryService {
       }
 
       if (message is List) {
-        final details =
-            message.isNotEmpty ? message.first : 'Unknown isolate error';
+        final details = message.isNotEmpty
+            ? message.first
+            : 'Unknown isolate error';
         finishWithError(Exception('The device scanner failed: $details'));
         return;
       }
@@ -93,9 +94,7 @@ class DeviceDiscoveryService {
           break;
         case 'done':
           if (!completer.isCompleted) {
-            completer.complete(
-              List<String>.from(message['devices'] as List),
-            );
+            completer.complete(List<String>.from(message['devices'] as List));
           }
           receivePort.close();
           unawaited(subscription?.cancel());
