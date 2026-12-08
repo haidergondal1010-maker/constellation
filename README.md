@@ -94,6 +94,8 @@ flutter analyze
 flutter test
 ```
 
+`flutter analyze` checks the code for potential issues, while `flutter test` runs the automated tests.
+
 Tests and documentation will be expanded as features are implemented.
 
 ## Roadmap
