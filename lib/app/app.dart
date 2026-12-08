@@ -35,12 +35,13 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
 
-  final List<Widget> _pages = const [
-    DashboardPage(),
-    DevicesPage(),
-    NetworkPage(),
-    SettingsPage(),
-  ];
+  int? _discoveredDeviceCount;
+
+  void _handleDeviceScanCompleted(int count) {
+    setState(() {
+      _discoveredDeviceCount = count;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +60,15 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
       body: SafeArea(
-        child: IndexedStack(index: _selectedIndex, children: _pages),
+        child: IndexedStack(
+          index: _selectedIndex,
+          children: [
+            DashboardPage(discoveredDevicesCount: _discoveredDeviceCount),
+            DevicesPage(onScanCompleted: _handleDeviceScanCompleted),
+            const NetworkPage(),
+            const SettingsPage(),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
@@ -96,7 +105,9 @@ class _AppShellState extends State<AppShell> {
 }
 
 class DevicesPage extends StatefulWidget {
-  const DevicesPage({super.key});
+  final ValueChanged<int> onScanCompleted;
+
+  const DevicesPage({super.key, required this.onScanCompleted});
 
   @override
   State<DevicesPage> createState() => _DevicesPageState();
@@ -207,6 +218,7 @@ class _DevicesPageState extends State<DevicesPage> {
         _devices = {..._devices, ...devices}.toList()..sort();
         _completed = _total;
       });
+      widget.onScanCompleted(_devices.length);
     } catch (error) {
       if (mounted) {
         setState(() {
