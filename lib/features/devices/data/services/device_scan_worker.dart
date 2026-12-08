@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:isolate';
 
@@ -12,21 +11,19 @@ void deviceScanWorker(SendPort mainSendPort) async {
   await for (final message in commands) {
     if (message is! Map) continue;
 
-    final subnet = message['subnet'] as String;
-    final localIp = message['localIp'] as String;
-    final maxConcurrentPings =
-        (message['concurrency'] as int?) ?? 254;
-
-    const timeout = Duration(seconds: 1);
-
-    var completed = 0;
-    const total = 254;
-    final devices = <String>{};
-
     try {
+      final subnet = message['subnet'] as String;
+      final localIp = message['localIp'] as String;
+      final maxConcurrentPings =
+          ((message['concurrency'] as int?) ?? 32).clamp(1, 32).toInt();
+
+      const timeout = Duration(seconds: 1);
+      var completed = 0;
+      const total = 254;
+      final devices = <String>{};
+
       for (var start = 1; start <= 254; start += maxConcurrentPings) {
-        final end =
-            (start + maxConcurrentPings - 1).clamp(1, 254);
+        final end = (start + maxConcurrentPings - 1).clamp(1, 254);
         final batch = <Future<void>>[];
 
         for (var hostId = start; hostId <= end; hostId++) {

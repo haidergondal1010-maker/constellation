@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:constellation/features/network/domain/models/network_status.dart';
 import 'package:constellation/features/network/domain/models/network_device.dart';
 import 'package:constellation/features/network/domain/models/network_measurement.dart';
+import 'package:constellation/features/devices/data/services/device_discovery_service.dart';
 
 void main() {
   group('NetworkStatus', () {
@@ -71,4 +72,26 @@ void main() {
       expect(measurement.recordedAt, recordedAt);
     });
   });
+
+  group('DeviceDiscoveryService IP parsing', () {
+    test('derives a subnet prefix from a valid IPv4 address', () {
+      expect(
+        DeviceDiscoveryService.subnetPrefixForIpv4('192.168.1.25'),
+        '192.168.1',
+      );
+    });
+
+    test('rejects invalid and non-IPv4 addresses', () {
+      expect(DeviceDiscoveryService.subnetPrefixForIpv4(null), isNull);
+      expect(
+        DeviceDiscoveryService.subnetPrefixForIpv4('192.168.1.999'),
+        isNull,
+      );
+      expect(
+        DeviceDiscoveryService.subnetPrefixForIpv4('fe80::1234'),
+        isNull,
+      );
+    });
+  });
+
 }

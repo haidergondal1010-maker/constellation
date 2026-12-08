@@ -1,5 +1,5 @@
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../network/data/services/network_info_service.dart';
@@ -43,7 +43,14 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
-    _refreshNetworkInfo();
+
+    // Wait until the first frame is mounted before requesting Android
+    // permissions or calling platform plugins.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _refreshNetworkInfo();
+      }
+    });
   }
 
   Future<void> _refreshNetworkInfo() async {

@@ -1,5 +1,6 @@
+import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'router.dart';
 import 'theme.dart';
@@ -7,6 +8,7 @@ import 'theme.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
 
 import '../features/devices/data/services/device_discovery_service.dart';
+import '../features/devices/data/services/device_preferences_service.dart';
 
 class ConstellationApp extends StatelessWidget {
   const ConstellationApp({super.key});
@@ -18,9 +20,7 @@ class ConstellationApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       initialRoute: AppRoutes.home,
-      routes: {
-        AppRoutes.home: (_) => const AppShell(),
-      },
+      routes: {AppRoutes.home: (_) => const AppShell()},
     );
   }
 }
@@ -52,24 +52,14 @@ class _AppShellState extends State<AppShell> {
             const SizedBox(width: 10),
             const Text('Constellation'),
             const Spacer(),
-            Icon(
-              Icons.circle,
-              size: 10,
-              color: Colors.grey.shade400,
-            ),
+            Icon(Icons.circle, size: 10, color: Colors.grey.shade400),
             const SizedBox(width: 6),
-            Text(
-              'Demo',
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
+            Text('Demo', style: Theme.of(context).textTheme.labelMedium),
           ],
         ),
       ),
       body: SafeArea(
-        child: IndexedStack(
-          index: _selectedIndex,
-          children: _pages,
-        ),
+        child: IndexedStack(index: _selectedIndex, children: _pages),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
@@ -113,15 +103,74 @@ class DevicesPage extends StatefulWidget {
 }
 
 class _DevicesPageState extends State<DevicesPage> {
-  final DeviceDiscoveryService _discoveryService =
-      DeviceDiscoveryService();
+  final DeviceDiscoveryService _discoveryService = DeviceDiscoveryService();
+  final DevicePreferencesService _preferencesService =
+      DevicePreferencesService();
 
   List<String> _devices = [];
+  Map<String, DevicePreference> _preferences = {};
   bool _isScanning = false;
+  bool _isLoadingPreferences = true;
+  bool _favoritesOnly = false;
   String? _error;
   bool _hasScanned = false;
   int _completed = 0;
   int _total = 254;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      final saved = await _preferencesService.loadAll();
+      if (!mounted) return;
+      setState(() {
+        _preferences = saved;
+        _isLoadingPreferences = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingPreferences = false);
+    }
+  }
+
+  DevicePreference _settings(String ip) =>
+      _preferences[ip] ?? const DevicePreference();
+
+  Future<void> _updateSettings(
+    String ip, {
+    String? label,
+    bool? favorite,
+  }) async {
+    final old = _settings(ip);
+    final updated = DevicePreference(
+      label: label ?? old.label,
+      isFavorite: favorite ?? old.isFavorite,
+    );
+    setState(() => _preferences[ip] = updated);
+    try {
+      await _preferencesService.save(ip, updated);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save device preference.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _rename(String ip) async {
+    final value = await showDialog<String>(
+      context: context,
+      builder: (_) => _RenameDeviceDialog(
+        initialName: _settings(ip).label ?? '',
+      ),
+    );
+    if (value == null || !mounted) return;
+    await _updateSettings(ip, label: value);
+  }
 
   Future<void> _scanNetwork() async {
     setState(() {
@@ -132,58 +181,49 @@ class _DevicesPageState extends State<DevicesPage> {
       _completed = 0;
       _total = 254;
     });
-
     try {
       final devices = await _discoveryService.discoverDevices(
-        concurrency: 254,
+        concurrency: 32,
         onProgress: (completed, total) {
-          if (!mounted) return;
-
-          setState(() {
-            _completed = completed;
-            _total = total;
-          });
+          if (mounted){
+            setState(() {
+              _completed = completed;
+              _total = total;
+            });}
         },
         onDevice: (ip) {
-          if (!mounted) return;
-
-          setState(() {
-            if (!_devices.contains(ip)) {
-              _devices.add(ip);
-              _devices.sort();
-            }
-          });
+          if (mounted){
+            setState(() {
+              if (!_devices.contains(ip)) {
+                _devices.add(ip);
+                _devices.sort();
+              }
+            });}
         },
       );
-
       if (!mounted) return;
-
       setState(() {
         _devices = {..._devices, ...devices}.toList()..sort();
         _completed = _total;
       });
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _error =
-            'Could not scan the network. Check your Wi-Fi connection.';
-      });
-    } finally {
+    } catch (error) {
       if (mounted) {
         setState(() {
-          _isScanning = false;
+          _error = error.toString().replaceFirst('Exception: ', '');
         });
       }
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final progress = _total == 0
-        ? 0.0
-        : (_completed / _total).clamp(0.0, 1.0);
+    final progress = _total == 0 ? 0.0 : (_completed / _total).clamp(0.0, 1.0);
+    final shownDevices = _favoritesOnly
+        ? _devices.where((ip) => _settings(ip).isFavorite).toList()
+        : _devices;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -194,7 +234,7 @@ class _DevicesPageState extends State<DevicesPage> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Scan your local network for devices that respond to discovery probes.',
+          'Scan the Wi-Fi network your phone is connected to. Your laptop must be on the same Wi-Fi network and allow ping replies to be discovered.',
         ),
         const SizedBox(height: 16),
         FilledButton.icon(
@@ -203,55 +243,51 @@ class _DevicesPageState extends State<DevicesPage> {
               ? const SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                  ),
+                  child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.radar),
-          label: Text(
-            _isScanning ? 'Scanning...' : 'Scan network',
-          ),
+          label: Text(_isScanning ? 'Scanning...' : 'Scan network'),
         ),
         if (_isScanning) ...[
           const SizedBox(height: 20),
           LinearProgressIndicator(value: progress),
           const SizedBox(height: 8),
           Text(
-            'Checking $_completed of $_total addresses '
-            '(${(progress * 100).round()}%)',
+            'Checking $_completed of $_total addresses (${(progress * 100).round()}%)',
           ),
           const SizedBox(height: 4),
-          Text(
-            '${_devices.length} responsive device(s) found so far',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
+          Text('${_devices.length} responsive device(s) found so far'),
         ],
         const SizedBox(height: 20),
         if (_error != null)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(
-                _error!,
-                style: TextStyle(color: colors.error),
-              ),
+              child: Text(_error!, style: TextStyle(color: colors.error)),
             ),
           ),
-        if (!_isScanning && _error == null && _devices.isNotEmpty)
+        if (!_isScanning && _error == null && _devices.isNotEmpty) ...[
           Text(
             '${_devices.length} responsive device(s) found',
             style: Theme.of(context).textTheme.titleMedium,
           ),
-        if (!_isScanning &&
-            _error == null &&
-            _hasScanned &&
-            _devices.isEmpty)
+          const SizedBox(height: 8),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('All devices')),
+              ButtonSegment(value: true, label: Text('Favorites')),
+            ],
+            selected: {_favoritesOnly},
+            onSelectionChanged: (selection) =>
+                setState(() => _favoritesOnly = selection.first),
+          ),
+        ],
+        if (!_isScanning && _error == null && _hasScanned && _devices.isEmpty)
           const Card(
             child: Padding(
               padding: EdgeInsets.all(16),
               child: Text(
-                'No responsive devices were found. '
-                'Some devices may not respond to discovery probes.',
+                'No responsive devices were found. Some devices may not respond to discovery probes.',
               ),
             ),
           ),
@@ -264,26 +300,108 @@ class _DevicesPageState extends State<DevicesPage> {
               ),
             ),
           ),
-        const SizedBox(height: 8),
-        ..._devices.map(
-          (ip) => Card(
-            child: ListTile(
-              leading: const Icon(Icons.devices_outlined),
-              title: const Text('Device'),
-              subtitle: SelectableText(ip),
-              trailing: Icon(
-                Icons.circle,
-                size: 10,
-                color: colors.primary,
-              ),
+        if (_isLoadingPreferences)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        if (_favoritesOnly &&
+            !_isScanning &&
+            _devices.isNotEmpty &&
+            shownDevices.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'No favorite devices yet. Star a device to save it here.',
             ),
           ),
-        ),
+        ...shownDevices.map((ip) {
+          final settings = _settings(ip);
+          final label = settings.label?.trim();
+          return Card(
+            child: ListTile(
+              leading: const Icon(Icons.devices_outlined),
+              title: Text(label == null || label.isEmpty ? 'Device' : label),
+              subtitle: SelectableText(ip),
+              trailing: Wrap(
+                spacing: 0,
+                children: [
+                  IconButton(
+                    tooltip: settings.isFavorite
+                        ? 'Remove from favorites'
+                        : 'Add to favorites',
+                    onPressed: () =>
+                        _updateSettings(ip, favorite: !settings.isFavorite),
+                    icon: Icon(
+                      settings.isFavorite ? Icons.star : Icons.star_border,
+                      color: settings.isFavorite ? Colors.amber.shade700 : null,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Rename device',
+                    onPressed: () => _rename(ip),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
       ],
     );
   }
 }
 
+class _RenameDeviceDialog extends StatefulWidget {
+  final String initialName;
+
+  const _RenameDeviceDialog({required this.initialName});
+
+  @override
+  State<_RenameDeviceDialog> createState() => _RenameDeviceDialogState();
+}
+
+class _RenameDeviceDialogState extends State<_RenameDeviceDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Rename device'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 32,
+        decoration: const InputDecoration(
+          labelText: 'Device name',
+          hintText: 'e.g. My Laptop',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
 
 class NetworkPage extends StatelessWidget {
   const NetworkPage({super.key});
@@ -334,11 +452,7 @@ class _PlaceholderPage extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 64,
-              color: Theme.of(context).colorScheme.primary,
-            ),
+            Icon(icon, size: 64, color: Theme.of(context).colorScheme.primary),
             const SizedBox(height: 20),
             Text(
               title,
