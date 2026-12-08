@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'router.dart';
 import 'theme.dart';
@@ -185,20 +185,20 @@ class _DevicesPageState extends State<DevicesPage> {
       final devices = await _discoveryService.discoverDevices(
         concurrency: 32,
         onProgress: (completed, total) {
-          if (mounted)
+          if (mounted){
             setState(() {
               _completed = completed;
               _total = total;
-            });
+            });}
         },
         onDevice: (ip) {
-          if (mounted)
+          if (mounted){
             setState(() {
               if (!_devices.contains(ip)) {
                 _devices.add(ip);
                 _devices.sort();
               }
-            });
+            });}
         },
       );
       if (!mounted) return;
