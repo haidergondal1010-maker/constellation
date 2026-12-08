@@ -9,7 +9,9 @@ import '../../monitoring/data/services/latency_service.dart';
 import '../../network/data/services/speed_test_service.dart';
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+  final int? discoveredDevicesCount;
+
+  const DashboardPage({super.key, this.discoveredDevicesCount});
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -354,10 +356,10 @@ class _DashboardPageState extends State<DashboardPage> {
 
             SizedBox(
               width: cardWidth,
-              child: const _MetricCard(
+              child: _MetricCard(
                 icon: Icons.devices,
                 label: 'Devices',
-                value: '--',
+                value: widget.discoveredDevicesCount?.toString() ?? '--',
                 unit: 'discovered',
               ),
             ),
