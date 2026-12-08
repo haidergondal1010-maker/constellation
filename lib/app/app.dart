@@ -164,9 +164,8 @@ class _DevicesPageState extends State<DevicesPage> {
   Future<void> _rename(String ip) async {
     final value = await showDialog<String>(
       context: context,
-      builder: (_) => _RenameDeviceDialog(
-        initialName: _settings(ip).label ?? '',
-      ),
+      builder: (_) =>
+          _RenameDeviceDialog(initialName: _settings(ip).label ?? ''),
     );
     if (value == null || !mounted) return;
     await _updateSettings(ip, label: value);
@@ -185,20 +184,22 @@ class _DevicesPageState extends State<DevicesPage> {
       final devices = await _discoveryService.discoverDevices(
         concurrency: 32,
         onProgress: (completed, total) {
-          if (mounted){
+          if (mounted) {
             setState(() {
               _completed = completed;
               _total = total;
-            });}
+            });
+          }
         },
         onDevice: (ip) {
-          if (mounted){
+          if (mounted) {
             setState(() {
               if (!_devices.contains(ip)) {
                 _devices.add(ip);
                 _devices.sort();
               }
-            });}
+            });
+          }
         },
       );
       if (!mounted) return;

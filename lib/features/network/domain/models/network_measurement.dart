@@ -1,9 +1,4 @@
-
-enum MeasurementType {
-  latency,
-  downloadSpeed,
-  uploadSpeed,
-}
+enum MeasurementType { latency, downloadSpeed, uploadSpeed }
 
 class NetworkMeasurement {
   final MeasurementType type;

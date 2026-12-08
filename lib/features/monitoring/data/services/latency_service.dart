@@ -1,4 +1,3 @@
-
 import 'package:http/http.dart' as http;
 
 class LatencyService {
@@ -7,11 +6,7 @@ class LatencyService {
 
     try {
       final response = await http
-          .get(
-            Uri.parse(
-              'https://connectivitycheck.gstatic.com/generate_204',
-            ),
-          )
+          .get(Uri.parse('https://connectivitycheck.gstatic.com/generate_204'))
           .timeout(const Duration(seconds: 5));
 
       stopwatch.stop();

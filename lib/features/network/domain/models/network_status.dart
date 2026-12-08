@@ -1,4 +1,3 @@
-
 class NetworkStatus {
   final bool? isConnected;
   final bool? hasInternet;

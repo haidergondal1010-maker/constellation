@@ -1,4 +1,3 @@
-
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:constellation/features/network/domain/models/network_status.dart';
@@ -87,11 +86,7 @@ void main() {
         DeviceDiscoveryService.subnetPrefixForIpv4('192.168.1.999'),
         isNull,
       );
-      expect(
-        DeviceDiscoveryService.subnetPrefixForIpv4('fe80::1234'),
-        isNull,
-      );
+      expect(DeviceDiscoveryService.subnetPrefixForIpv4('fe80::1234'), isNull);
     });
   });
-
 }

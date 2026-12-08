@@ -14,8 +14,9 @@ void deviceScanWorker(SendPort mainSendPort) async {
     try {
       final subnet = message['subnet'] as String;
       final localIp = message['localIp'] as String;
-      final maxConcurrentPings =
-          ((message['concurrency'] as int?) ?? 32).clamp(1, 32).toInt();
+      final maxConcurrentPings = ((message['concurrency'] as int?) ?? 32)
+          .clamp(1, 32)
+          .toInt();
 
       const timeout = Duration(seconds: 1);
       var completed = 0;
@@ -39,37 +40,30 @@ void deviceScanWorker(SendPort mainSendPort) async {
             continue;
           }
 
-          batch.add(_pingHost(ip, timeout).then((isActive) {
-            if (isActive) {
-              devices.add(ip);
-              mainSendPort.send({
-                'type': 'device',
-                'ip': ip,
-              });
-            }
+          batch.add(
+            _pingHost(ip, timeout).then((isActive) {
+              if (isActive) {
+                devices.add(ip);
+                mainSendPort.send({'type': 'device', 'ip': ip});
+              }
 
-            completed++;
-            mainSendPort.send({
-              'type': 'progress',
-              'completed': completed,
-              'total': total,
-            });
-          }));
+              completed++;
+              mainSendPort.send({
+                'type': 'progress',
+                'completed': completed,
+                'total': total,
+              });
+            }),
+          );
         }
 
         await Future.wait(batch);
       }
 
       final result = devices.toList()..sort();
-      mainSendPort.send({
-        'type': 'done',
-        'devices': result,
-      });
+      mainSendPort.send({'type': 'done', 'devices': result});
     } catch (error) {
-      mainSendPort.send({
-        'type': 'error',
-        'message': error.toString(),
-      });
+      mainSendPort.send({'type': 'error', 'message': error.toString()});
     }
   }
 }
