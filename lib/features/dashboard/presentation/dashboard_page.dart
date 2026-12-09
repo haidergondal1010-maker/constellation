@@ -8,22 +8,47 @@ import '../../monitoring/data/services/latency_service.dart';
 
 import '../../network/data/services/speed_test_service.dart';
 
+typedef LocationPermissionRequester = Future<bool> Function();
+
+Future<bool> _requestLocationPermission() async {
+  final permission = await Permission.locationWhenInUse.request();
+  return permission.isGranted;
+}
+
 class DashboardPage extends StatefulWidget {
   final int? discoveredDevicesCount;
 
-  const DashboardPage({super.key, this.discoveredDevicesCount});
+  final LocationPermissionRequester locationPermissionRequester;
+  final NetworkInfoService networkService;
+  final ConnectivityService connectivityService;
+  final InternetService internetService;
+  final LatencyService latencyService;
+
+  DashboardPage({
+    super.key,
+    this.discoveredDevicesCount,
+    LocationPermissionRequester? locationPermissionRequester,
+    NetworkInfoService? networkService,
+    ConnectivityService? connectivityService,
+    InternetService? internetService,
+    LatencyService? latencyService,
+  }) : locationPermissionRequester =
+           locationPermissionRequester ?? _requestLocationPermission,
+       networkService = networkService ?? NetworkInfoService(),
+       connectivityService = connectivityService ?? ConnectivityService(),
+       internetService = internetService ?? InternetService(),
+       latencyService = latencyService ?? LatencyService();
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  final NetworkInfoService _networkService = NetworkInfoService();
-  final ConnectivityService _connectivityService = ConnectivityService();
-  final InternetService _internetService = InternetService();
-  final LatencyService _latencyService = LatencyService();
+  late final NetworkInfoService _networkService;
+  late final ConnectivityService _connectivityService;
+  late final InternetService _internetService;
+  late final LatencyService _latencyService;
   final SpeedTestService _speedTestService = SpeedTestService();
-
   double? _downloadMbps;
   double? _uploadMbps;
   bool _isTestingSpeed = false;
@@ -38,12 +63,16 @@ class _DashboardPageState extends State<DashboardPage> {
   String? _localIp;
   String? _gatewayIp;
 
-  bool _isLoading = false;
+  bool _isLoading = true;
+  bool _hasCompletedInitialLoad = false;
   String? _message;
-
   @override
   void initState() {
     super.initState();
+    _networkService = widget.networkService;
+    _connectivityService = widget.connectivityService;
+    _internetService = widget.internetService;
+    _latencyService = widget.latencyService;
 
     // Wait until the first frame is mounted before requesting Android
     // permissions or calling platform plugins.
@@ -61,9 +90,9 @@ class _DashboardPageState extends State<DashboardPage> {
     });
 
     try {
-      final permission = await Permission.locationWhenInUse.request();
+      final permissionGranted = await widget.locationPermissionRequester();
 
-      if (!permission.isGranted && mounted) {
+      if (!permissionGranted && mounted) {
         setState(() {
           _message =
               'Location permission was not granted. '
@@ -104,6 +133,7 @@ class _DashboardPageState extends State<DashboardPage> {
       if (mounted) {
         setState(() {
           _isLoading = false;
+          _hasCompletedInitialLoad = true;
         });
       }
     }
@@ -171,6 +201,9 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_hasCompletedInitialLoad) {
+      return const _DashboardLoadingView();
+    }
     final colors = Theme.of(context).colorScheme;
     final cardWidth = (MediaQuery.sizeOf(context).width - 44) / 2;
 
@@ -415,6 +448,38 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DashboardLoadingView extends StatelessWidget {
+  const _DashboardLoadingView();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.hub_rounded, size: 56, color: colors.primary),
+          const SizedBox(height: 20),
+          Text(
+            'Constellation',
+            style: Theme.of(context).textTheme.headlineSmall
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+          const Text('Preparing your network dashboard...'),
+          const SizedBox(height: 24),
+          const SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(strokeWidth: 3),
+          ),
+        ],
+      ),
     );
   }
 }
