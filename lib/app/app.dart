@@ -10,6 +10,8 @@ import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/devices/data/services/device_discovery_service.dart';
 import '../features/devices/data/services/device_preferences_service.dart';
 
+import '../features/monitoring/presentation/pages/live_network_monitor_page.dart';
+
 class ConstellationApp extends StatelessWidget {
   const ConstellationApp({super.key});
 
@@ -421,13 +423,7 @@ class NetworkPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _PlaceholderPage(
-      icon: Icons.wifi_outlined,
-      title: 'Network',
-      description:
-          'View connection details, monitor latency, '
-          'and explore network performance.',
-    );
+    return const LiveNetworkMonitorPage();
   }
 }
 
