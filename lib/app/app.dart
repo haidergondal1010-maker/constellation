@@ -166,6 +166,7 @@ class _DevicesPageState extends State<DevicesPage> {
       DevicePreferencesService();
 
   List<String> _devices = [];
+  Map<String, String> _macAddresses = {};
   Map<String, DevicePreference> _preferences = {};
   bool _isScanning = false;
   bool _isLoadingPreferences = true;
@@ -238,6 +239,7 @@ class _DevicesPageState extends State<DevicesPage> {
       _completed = 0;
       _total = 254;
     });
+
     try {
       final devices = await _discoveryService.discoverDevices(
         concurrency: 32,
@@ -260,11 +262,17 @@ class _DevicesPageState extends State<DevicesPage> {
           }
         },
       );
+
+      final macAddresses = await _discoveryService.getDiscoveredMacAddresses();
+
       if (!mounted) return;
+
       setState(() {
         _devices = {..._devices, ...devices}.toList()..sort();
+        _macAddresses = macAddresses;
         _completed = _total;
       });
+
       widget.onScanCompleted(_devices.length);
     } catch (error) {
       if (mounted) {
@@ -273,7 +281,9 @@ class _DevicesPageState extends State<DevicesPage> {
         });
       }
     } finally {
-      if (mounted) setState(() => _isScanning = false);
+      if (mounted) {
+        setState(() => _isScanning = false);
+      }
     }
   }
 
@@ -382,7 +392,16 @@ class _DevicesPageState extends State<DevicesPage> {
             child: ListTile(
               leading: const Icon(Icons.devices_outlined),
               title: Text(label == null || label.isEmpty ? 'Device' : label),
-              subtitle: SelectableText(ip),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText('IP: $ip'),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    'MAC: ${_macAddresses[ip] ?? (_isScanning ? 'Fetching...' : 'Unavailable')}',
+                  ),
+                ],
+              ),
               trailing: Wrap(
                 spacing: 0,
                 children: [

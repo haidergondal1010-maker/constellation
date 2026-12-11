@@ -3,9 +3,15 @@ import 'dart:isolate';
 
 import '../../../network/data/services/network_info_service.dart';
 import 'device_scan_worker.dart';
+import 'mac_address_service.dart';
 
 class DeviceDiscoveryService {
   final NetworkInfoService _networkInfoService = NetworkInfoService();
+  final MacAddressService _macAddressService = MacAddressService();
+
+  Future<Map<String, String>> getDiscoveredMacAddresses() async {
+    return _macAddressService.getNeighborMacs();
+  }
 
   /// Returns the first three octets for an IPv4 address (for example,
   /// 192.168.1.25 -> 192.168.1), or null when [ipAddress] is not valid IPv4.
