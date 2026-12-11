@@ -11,9 +11,26 @@ import '../features/devices/data/services/device_discovery_service.dart';
 import '../features/devices/data/services/device_preferences_service.dart';
 
 import '../features/monitoring/presentation/pages/live_network_monitor_page.dart';
+import '../features/network/data/services/network_info_service.dart';
+import '../features/network/data/services/connectivity_service.dart';
+import '../features/network/data/services/internet_service.dart';
+import '../features/monitoring/data/services/latency_service.dart';
 
 class ConstellationApp extends StatelessWidget {
-  const ConstellationApp({super.key});
+  final LocationPermissionRequester? locationPermissionRequester;
+  final NetworkInfoService? networkService;
+  final ConnectivityService? connectivityService;
+  final InternetService? internetService;
+  final LatencyService? latencyService;
+
+  const ConstellationApp({
+    super.key,
+    this.locationPermissionRequester,
+    this.networkService,
+    this.connectivityService,
+    this.internetService,
+    this.latencyService,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -22,13 +39,34 @@ class ConstellationApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       initialRoute: AppRoutes.home,
-      routes: {AppRoutes.home: (_) => const AppShell()},
+      routes: {
+        AppRoutes.home: (_) => AppShell(
+          locationPermissionRequester: locationPermissionRequester,
+          networkService: networkService,
+          connectivityService: connectivityService,
+          internetService: internetService,
+          latencyService: latencyService,
+        ),
+      },
     );
   }
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  final LocationPermissionRequester? locationPermissionRequester;
+  final NetworkInfoService? networkService;
+  final ConnectivityService? connectivityService;
+  final InternetService? internetService;
+  final LatencyService? latencyService;
+
+  const AppShell({
+    super.key,
+    this.locationPermissionRequester,
+    this.networkService,
+    this.connectivityService,
+    this.internetService,
+    this.latencyService,
+  });
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -65,7 +103,14 @@ class _AppShellState extends State<AppShell> {
         child: IndexedStack(
           index: _selectedIndex,
           children: [
-            DashboardPage(discoveredDevicesCount: _discoveredDeviceCount),
+            DashboardPage(
+              discoveredDevicesCount: _discoveredDeviceCount,
+              locationPermissionRequester: widget.locationPermissionRequester,
+              networkService: widget.networkService,
+              connectivityService: widget.connectivityService,
+              internetService: widget.internetService,
+              latencyService: widget.latencyService,
+            ),
             DevicesPage(onScanCompleted: _handleDeviceScanCompleted),
             const NetworkPage(),
             const SettingsPage(),
