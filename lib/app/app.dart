@@ -7,6 +7,7 @@ import 'theme.dart';
 
 import '../features/dashboard/presentation/dashboard_page.dart';
 
+import '../features/devices/domain/models/device_type.dart';
 import '../features/devices/data/services/device_discovery_service.dart';
 import '../features/devices/data/services/device_preferences_service.dart';
 
@@ -167,6 +168,8 @@ class _DevicesPageState extends State<DevicesPage> {
 
   List<String> _devices = [];
   Map<String, String> _macAddresses = {};
+  Map<String, String> _hostnames = {};
+  Map<String, DeviceTypeResult> _deviceTypes = {};
   Map<String, DevicePreference> _preferences = {};
   bool _isScanning = false;
   bool _isLoadingPreferences = true;
@@ -286,6 +289,13 @@ class _DevicesPageState extends State<DevicesPage> {
       );
 
       final macAddresses = await _discoveryService.getDiscoveredMacAddresses();
+      final hostnames = await _discoveryService.getDiscoveredHostnames(devices);
+
+      final deviceTypes = await _discoveryService.recognizeDiscoveredDevices(
+        devices,
+        hostnames: hostnames,
+        macAddresses: macAddresses,
+      );
 
       if (!mounted) return;
 
@@ -297,6 +307,8 @@ class _DevicesPageState extends State<DevicesPage> {
       setState(() {
         _devices = {..._devices, ...devices}.toList()..sort();
         _macAddresses = macAddresses;
+        _hostnames = hostnames;
+        _deviceTypes = deviceTypes;
         _preferences = migratedPreferences;
         _completed = _total;
       });
@@ -312,6 +324,25 @@ class _DevicesPageState extends State<DevicesPage> {
       if (mounted) {
         setState(() => _isScanning = false);
       }
+    }
+  }
+
+  IconData _deviceTypeIcon(DeviceType type) {
+    switch (type) {
+      case DeviceType.smartphone:
+        return Icons.smartphone;
+      case DeviceType.computer:
+        return Icons.computer;
+      case DeviceType.router:
+        return Icons.router;
+      case DeviceType.printer:
+        return Icons.print;
+      case DeviceType.smartTv:
+        return Icons.tv;
+      case DeviceType.other:
+        return Icons.devices_other;
+      case DeviceType.unknown:
+        return Icons.devices_outlined;
     }
   }
 
@@ -418,12 +449,20 @@ class _DevicesPageState extends State<DevicesPage> {
           final label = settings.label?.trim();
           return Card(
             child: ListTile(
-              leading: const Icon(Icons.devices_outlined),
+              leading: Icon(
+                _deviceTypeIcon(_deviceTypes[ip]?.type ?? DeviceType.unknown),
+              ),
               title: Text(label == null || label.isEmpty ? 'Device' : label),
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text('Type: ${_deviceTypes[ip]?.displayName ?? 'Unknown'}'),
+                  const SizedBox(height: 4),
                   SelectableText('IP: $ip'),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    'Hostname: ${_hostnames[ip] ?? 'Unavailable'}',
+                  ),
                   const SizedBox(height: 4),
                   SelectableText(
                     'MAC: ${_macAddresses[ip] ?? (_isScanning ? 'Fetching...' : 'Unavailable')}',
