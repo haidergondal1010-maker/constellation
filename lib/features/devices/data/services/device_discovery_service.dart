@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:io';
 
+import '../../domain/models/device_type.dart';
+import 'device_type_recognition_service.dart';
 import '../../../network/data/services/network_info_service.dart';
 import 'device_scan_worker.dart';
 import 'mac_address_service.dart';
@@ -8,9 +11,65 @@ import 'mac_address_service.dart';
 class DeviceDiscoveryService {
   final NetworkInfoService _networkInfoService = NetworkInfoService();
   final MacAddressService _macAddressService = MacAddressService();
+  final DeviceTypeRecognitionService _typeRecognitionService =
+      DeviceTypeRecognitionService();
 
   Future<Map<String, String>> getDiscoveredMacAddresses() async {
     return _macAddressService.getNeighborMacs();
+  }
+
+  Future<Map<String, String>> getDiscoveredHostnames(
+    Iterable<String> ipAddresses,
+  ) async {
+    final results = await Future.wait(
+      ipAddresses.map((ip) async {
+        try {
+          final address = InternetAddress.tryParse(ip);
+          if (address == null) return null;
+
+          final resolved = await address.reverse().timeout(
+            const Duration(seconds: 2),
+          );
+
+          final hostname = resolved.host.trim();
+
+          if (hostname.isEmpty || hostname == ip) return null;
+
+          return MapEntry(ip, hostname);
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
+
+    return {
+      for (final entry in results)
+        if (entry != null) entry.key: entry.value,
+    };
+  }
+
+  Future<Map<String, DeviceTypeResult>> recognizeDiscoveredDevices(
+    List<String> devices, {
+    Map<String, String>? hostnames,
+    Map<String, String>? macAddresses,
+  }) async {
+    final resolvedMacAddresses =
+        macAddresses ?? await getDiscoveredMacAddresses();
+
+    final resolvedHostnames =
+        hostnames ?? await getDiscoveredHostnames(devices);
+
+    final gatewayIp = await _networkInfoService.getWifiGatewayIP();
+
+    return {
+      for (final ip in devices)
+        ip: _typeRecognitionService.recognize(
+          ipAddress: ip,
+          gatewayIp: gatewayIp,
+          hostname: resolvedHostnames[ip],
+          macAddress: resolvedMacAddresses[ip],
+        ),
+    };
   }
 
   /// Returns the first three octets for an IPv4 address (for example,
