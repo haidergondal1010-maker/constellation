@@ -195,22 +195,44 @@ class _DevicesPageState extends State<DevicesPage> {
     }
   }
 
+  String _preferenceKey(String ip) {
+    final mac = _macAddresses[ip]?.trim();
+
+    if (mac == null || mac.isEmpty) {
+      return ip;
+    }
+
+    return mac.toUpperCase();
+  }
+
   DevicePreference _settings(String ip) =>
-      _preferences[ip] ?? const DevicePreference();
+      _preferences[_preferenceKey(ip)] ??
+      _preferences[ip] ??
+      const DevicePreference();
 
   Future<void> _updateSettings(
     String ip, {
     String? label,
     bool? favorite,
   }) async {
+    final key = _preferenceKey(ip);
     final old = _settings(ip);
+
     final updated = DevicePreference(
       label: label ?? old.label,
       isFavorite: favorite ?? old.isFavorite,
     );
-    setState(() => _preferences[ip] = updated);
+
+    setState(() {
+      _preferences[key] = updated;
+
+      if (key != ip) {
+        _preferences.remove(ip);
+      }
+    });
+
     try {
-      await _preferencesService.save(ip, updated);
+      await _preferencesService.save(key, updated);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -267,9 +289,15 @@ class _DevicesPageState extends State<DevicesPage> {
 
       if (!mounted) return;
 
+      final migratedPreferences = await _preferencesService
+          .migrateToMacAddresses(macAddresses);
+
+      if (!mounted) return;
+
       setState(() {
         _devices = {..._devices, ...devices}.toList()..sort();
         _macAddresses = macAddresses;
+        _preferences = migratedPreferences;
         _completed = _total;
       });
 
