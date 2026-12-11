@@ -10,8 +10,27 @@ import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/devices/data/services/device_discovery_service.dart';
 import '../features/devices/data/services/device_preferences_service.dart';
 
+import '../features/monitoring/presentation/pages/live_network_monitor_page.dart';
+import '../features/network/data/services/network_info_service.dart';
+import '../features/network/data/services/connectivity_service.dart';
+import '../features/network/data/services/internet_service.dart';
+import '../features/monitoring/data/services/latency_service.dart';
+
 class ConstellationApp extends StatelessWidget {
-  const ConstellationApp({super.key});
+  final LocationPermissionRequester? locationPermissionRequester;
+  final NetworkInfoService? networkService;
+  final ConnectivityService? connectivityService;
+  final InternetService? internetService;
+  final LatencyService? latencyService;
+
+  const ConstellationApp({
+    super.key,
+    this.locationPermissionRequester,
+    this.networkService,
+    this.connectivityService,
+    this.internetService,
+    this.latencyService,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -20,13 +39,34 @@ class ConstellationApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       initialRoute: AppRoutes.home,
-      routes: {AppRoutes.home: (_) => const AppShell()},
+      routes: {
+        AppRoutes.home: (_) => AppShell(
+          locationPermissionRequester: locationPermissionRequester,
+          networkService: networkService,
+          connectivityService: connectivityService,
+          internetService: internetService,
+          latencyService: latencyService,
+        ),
+      },
     );
   }
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  final LocationPermissionRequester? locationPermissionRequester;
+  final NetworkInfoService? networkService;
+  final ConnectivityService? connectivityService;
+  final InternetService? internetService;
+  final LatencyService? latencyService;
+
+  const AppShell({
+    super.key,
+    this.locationPermissionRequester,
+    this.networkService,
+    this.connectivityService,
+    this.internetService,
+    this.latencyService,
+  });
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -63,7 +103,14 @@ class _AppShellState extends State<AppShell> {
         child: IndexedStack(
           index: _selectedIndex,
           children: [
-            DashboardPage(discoveredDevicesCount: _discoveredDeviceCount),
+            DashboardPage(
+              discoveredDevicesCount: _discoveredDeviceCount,
+              locationPermissionRequester: widget.locationPermissionRequester,
+              networkService: widget.networkService,
+              connectivityService: widget.connectivityService,
+              internetService: widget.internetService,
+              latencyService: widget.latencyService,
+            ),
             DevicesPage(onScanCompleted: _handleDeviceScanCompleted),
             const NetworkPage(),
             const SettingsPage(),
@@ -119,6 +166,7 @@ class _DevicesPageState extends State<DevicesPage> {
       DevicePreferencesService();
 
   List<String> _devices = [];
+  Map<String, String> _macAddresses = {};
   Map<String, DevicePreference> _preferences = {};
   bool _isScanning = false;
   bool _isLoadingPreferences = true;
@@ -147,22 +195,44 @@ class _DevicesPageState extends State<DevicesPage> {
     }
   }
 
+  String _preferenceKey(String ip) {
+    final mac = _macAddresses[ip]?.trim();
+
+    if (mac == null || mac.isEmpty) {
+      return ip;
+    }
+
+    return mac.toUpperCase();
+  }
+
   DevicePreference _settings(String ip) =>
-      _preferences[ip] ?? const DevicePreference();
+      _preferences[_preferenceKey(ip)] ??
+      _preferences[ip] ??
+      const DevicePreference();
 
   Future<void> _updateSettings(
     String ip, {
     String? label,
     bool? favorite,
   }) async {
+    final key = _preferenceKey(ip);
     final old = _settings(ip);
+
     final updated = DevicePreference(
       label: label ?? old.label,
       isFavorite: favorite ?? old.isFavorite,
     );
-    setState(() => _preferences[ip] = updated);
+
+    setState(() {
+      _preferences[key] = updated;
+
+      if (key != ip) {
+        _preferences.remove(ip);
+      }
+    });
+
     try {
-      await _preferencesService.save(ip, updated);
+      await _preferencesService.save(key, updated);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -191,6 +261,7 @@ class _DevicesPageState extends State<DevicesPage> {
       _completed = 0;
       _total = 254;
     });
+
     try {
       final devices = await _discoveryService.discoverDevices(
         concurrency: 32,
@@ -213,11 +284,23 @@ class _DevicesPageState extends State<DevicesPage> {
           }
         },
       );
+
+      final macAddresses = await _discoveryService.getDiscoveredMacAddresses();
+
       if (!mounted) return;
+
+      final migratedPreferences = await _preferencesService
+          .migrateToMacAddresses(macAddresses);
+
+      if (!mounted) return;
+
       setState(() {
         _devices = {..._devices, ...devices}.toList()..sort();
+        _macAddresses = macAddresses;
+        _preferences = migratedPreferences;
         _completed = _total;
       });
+
       widget.onScanCompleted(_devices.length);
     } catch (error) {
       if (mounted) {
@@ -226,7 +309,9 @@ class _DevicesPageState extends State<DevicesPage> {
         });
       }
     } finally {
-      if (mounted) setState(() => _isScanning = false);
+      if (mounted) {
+        setState(() => _isScanning = false);
+      }
     }
   }
 
@@ -335,7 +420,16 @@ class _DevicesPageState extends State<DevicesPage> {
             child: ListTile(
               leading: const Icon(Icons.devices_outlined),
               title: Text(label == null || label.isEmpty ? 'Device' : label),
-              subtitle: SelectableText(ip),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText('IP: $ip'),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    'MAC: ${_macAddresses[ip] ?? (_isScanning ? 'Fetching...' : 'Unavailable')}',
+                  ),
+                ],
+              ),
               trailing: Wrap(
                 spacing: 0,
                 children: [
@@ -421,13 +515,7 @@ class NetworkPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _PlaceholderPage(
-      icon: Icons.wifi_outlined,
-      title: 'Network',
-      description:
-          'View connection details, monitor latency, '
-          'and explore network performance.',
-    );
+    return const LiveNetworkMonitorPage();
   }
 }
 
