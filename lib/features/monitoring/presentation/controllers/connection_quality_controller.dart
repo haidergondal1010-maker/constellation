@@ -20,6 +20,7 @@ class ConnectionQualityController extends ChangeNotifier {
   bool _isMeasuring = false;
   bool _isLoading = false;
   bool _disposed = false;
+  bool _isCollecting = false;
 
   int? latencyMs;
   double jitterMs = 0;
@@ -33,9 +34,10 @@ class ConnectionQualityController extends ChangeNotifier {
   bool get isLoading => _isLoading;
 
   int get successfulProbes =>
-      samples.where((sample) => sample.succeeded).length;
+      samples.fold<int>(0, (total, sample) => total + sample.successfulProbes);
 
-  int get failedProbes => samples.where((sample) => !sample.succeeded).length;
+  int get failedProbes =>
+      samples.fold<int>(0, (total, sample) => total + sample.failedProbes);
 
   ConnectionStatus get status {
     if (samples.isEmpty || successfulProbes == 0) {
@@ -77,7 +79,9 @@ class ConnectionQualityController extends ChangeNotifier {
   }
 
   Future<void> _collectSample() async {
-    if (!_isMeasuring || _disposed) return;
+    if (!_isMeasuring || _disposed || _isCollecting) return;
+
+    _isCollecting = true;
 
     try {
       final result = await _latencyService.measureLatency();
@@ -85,7 +89,12 @@ class ConnectionQualityController extends ChangeNotifier {
       if (!_isMeasuring || _disposed) return;
 
       samples.add(
-        ConnectionQualitySample(timestamp: DateTime.now(), latencyMs: result),
+        ConnectionQualitySample(
+          timestamp: DateTime.now(),
+          latencyMs: result.latencyMs,
+          successfulProbes: result.successfulProbes,
+          failedProbes: result.failedProbes,
+        ),
       );
 
       if (samples.length > maxSamples) {
@@ -100,6 +109,8 @@ class ConnectionQualityController extends ChangeNotifier {
 
       error = e.toString();
       notifyListeners();
+    } finally {
+      _isCollecting = false;
     }
   }
 
@@ -111,9 +122,17 @@ class ConnectionQualityController extends ChangeNotifier {
 
     latencyMs = successful.isEmpty ? null : successful.last;
 
-    final failed = samples.length - successful.length;
+    final totalProbes = samples.fold<int>(
+      0,
+      (total, sample) => total + sample.successfulProbes + sample.failedProbes,
+    );
 
-    failureRate = samples.isEmpty ? 0 : failed / samples.length * 100;
+    final failedProbes = samples.fold<int>(
+      0,
+      (total, sample) => total + sample.failedProbes,
+    );
+
+    failureRate = totalProbes == 0 ? 0 : failedProbes / totalProbes * 100;
 
     if (successful.length < 2) {
       jitterMs = 0;
@@ -143,6 +162,7 @@ class ConnectionQualityController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     stop();
+    _latencyService.dispose();
     super.dispose();
   }
 }

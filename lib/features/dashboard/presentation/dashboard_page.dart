@@ -105,7 +105,8 @@ class _DashboardPageState extends State<DashboardPage> {
 
       final internetAvailable = await _internetService.isInternetAvailable();
 
-      final latency = await _latencyService.measureLatency();
+      final latencyResult = await _latencyService.measureLatency();
+      final latency = latencyResult.latencyMs;
 
       final results = await Future.wait([
         _networkService.getWifiName(),

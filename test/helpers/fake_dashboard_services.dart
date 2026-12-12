@@ -26,5 +26,11 @@ class FakeInternetService extends InternetService {
 
 class FakeLatencyService extends LatencyService {
   @override
-  Future<int?> measureLatency() async => 25;
+  Future<LatencyMeasurement> measureLatency() async {
+    return const LatencyMeasurement(
+      latencyMs: 25,
+      successfulProbes: 5,
+      failedProbes: 0,
+    );
+  }
 }
