@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'router.dart';
 import 'theme.dart';
 
+import '../features/devices/presentation/widgets/device_topology_view.dart';
 import '../features/devices/presentation/pages/device_history_page.dart';
 
 import '../features/network/domain/models/network_device.dart';
@@ -174,7 +175,11 @@ class _DevicesPageState extends State<DevicesPage> {
   final DeviceHistoryTracker _historyTracker = DeviceHistoryTracker(
     DeviceHistoryService(),
   );
+  final NetworkInfoService _networkInfoService = NetworkInfoService();
 
+  String? _gatewayIp;
+  String? _localIp;
+  bool _showTopology = false;
   List<String> _devices = [];
   Map<String, String> _macAddresses = {};
   Map<String, String> _hostnames = {};
@@ -274,6 +279,9 @@ class _DevicesPageState extends State<DevicesPage> {
       _total = 254;
     });
 
+    final gatewayIp = await _networkInfoService.getWifiGatewayIP();
+    final localIp = await _networkInfoService.getWifiIP();
+
     try {
       final devices = await _discoveryService.discoverDevices(
         concurrency: 32,
@@ -342,6 +350,8 @@ class _DevicesPageState extends State<DevicesPage> {
         _hostnames = hostnames;
         _deviceTypes = deviceTypes;
         _preferences = migratedPreferences;
+        _gatewayIp = gatewayIp;
+        _localIp = localIp;
         _completed = _total;
       });
 
@@ -376,6 +386,99 @@ class _DevicesPageState extends State<DevicesPage> {
       case DeviceType.unknown:
         return Icons.devices_outlined;
     }
+  }
+
+  void _showDeviceDetails(NetworkDevice device) {
+    final typeResult = _deviceTypes[device.ipAddress];
+    final isLocal = device.ipAddress == _localIp;
+
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+
+        Widget detailRow(String label, String value) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 105,
+                  child: Text(
+                    label,
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                ),
+                Expanded(
+                  child: SelectableText(
+                    value,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(
+                _deviceTypeIcon(typeResult?.type ?? DeviceType.unknown),
+                color: colors.primary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  device.displayName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isLocal)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Chip(
+                      avatar: const Icon(Icons.phone_android, size: 18),
+                      label: const Text('This device'),
+                    ),
+                  ),
+                detailRow('Device type', typeResult?.displayName ?? 'Unknown'),
+                detailRow('Confidence', typeResult?.confidence.name ?? 'none'),
+                if (typeResult?.manufacturer != null)
+                  detailRow('Manufacturer', typeResult!.manufacturer!),
+                detailRow('IP address', device.ipAddress),
+                detailRow('MAC address', device.macAddress ?? 'Unavailable'),
+                detailRow('Hostname', device.hostname ?? 'Unavailable'),
+                if (typeResult?.reason.isNotEmpty == true) ...[
+                  const Divider(height: 24),
+                  Text(
+                    'Recognition details',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(typeResult!.reason),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -446,6 +549,25 @@ class _DevicesPageState extends State<DevicesPage> {
           const SizedBox(height: 8),
           SegmentedButton<bool>(
             segments: const [
+              ButtonSegment(
+                value: false,
+                label: Text('Cards'),
+                icon: Icon(Icons.view_list),
+              ),
+              ButtonSegment(
+                value: true,
+                label: Text('Topology'),
+                icon: Icon(Icons.hub_outlined),
+              ),
+            ],
+            selected: {_showTopology},
+            onSelectionChanged: (selection) {
+              setState(() => _showTopology = selection.first);
+            },
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<bool>(
+            segments: const [
               ButtonSegment(value: false, label: Text('All devices')),
               ButtonSegment(value: true, label: Text('Favorites')),
             ],
@@ -487,55 +609,83 @@ class _DevicesPageState extends State<DevicesPage> {
               'No favorite devices yet. Star a device to save it here.',
             ),
           ),
-        ...shownDevices.map((ip) {
-          final settings = _settings(ip);
-          final label = settings.label?.trim();
-          return Card(
-            child: ListTile(
-              leading: Icon(
-                _deviceTypeIcon(_deviceTypes[ip]?.type ?? DeviceType.unknown),
-              ),
-              title: Text(label == null || label.isEmpty ? 'Device' : label),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Type: ${_deviceTypes[ip]?.displayName ?? 'Unknown'}'),
-                  const SizedBox(height: 4),
-                  SelectableText('IP: $ip'),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    'Hostname: ${_hostnames[ip] ?? 'Unavailable'}',
-                  ),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    'MAC: ${_macAddresses[ip] ?? (_isScanning ? 'Fetching...' : 'Unavailable')}',
-                  ),
-                ],
-              ),
-              trailing: Wrap(
-                spacing: 0,
-                children: [
-                  IconButton(
-                    tooltip: settings.isFavorite
-                        ? 'Remove from favorites'
-                        : 'Add to favorites',
-                    onPressed: () =>
-                        _updateSettings(ip, favorite: !settings.isFavorite),
-                    icon: Icon(
-                      settings.isFavorite ? Icons.star : Icons.star_border,
-                      color: settings.isFavorite ? Colors.amber.shade700 : null,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Rename device',
-                    onPressed: () => _rename(ip),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                ],
-              ),
+        if (_showTopology)
+          SizedBox(
+            height: 520,
+            child: DeviceTopologyView(
+              devices: shownDevices.map((ip) {
+                final settings = _settings(ip);
+
+                return NetworkDevice(
+                  id: _macAddresses[ip]?.toUpperCase() ?? ip,
+                  ipAddress: ip,
+                  macAddress: _macAddresses[ip],
+                  hostname: _hostnames[ip],
+                  label: settings.label,
+                  discoveredAt: DateTime.now(),
+                );
+              }).toList(),
+              deviceTypes: _deviceTypes,
+              gatewayIp: _gatewayIp,
+              localIp: _localIp,
+              onDeviceTap: (device) {
+                _showDeviceDetails(device);
+              },
             ),
-          );
-        }),
+          )
+        else
+          ...shownDevices.map((ip) {
+            final settings = _settings(ip);
+            final label = settings.label?.trim();
+
+            return Card(
+              child: ListTile(
+                leading: Icon(
+                  _deviceTypeIcon(_deviceTypes[ip]?.type ?? DeviceType.unknown),
+                ),
+                title: Text(label == null || label.isEmpty ? 'Device' : label),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Type: ${_deviceTypes[ip]?.displayName ?? 'Unknown'}'),
+                    const SizedBox(height: 4),
+                    SelectableText('IP: $ip'),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      'Hostname: ${_hostnames[ip] ?? 'Unavailable'}',
+                    ),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      'MAC: ${_macAddresses[ip] ?? (_isScanning ? 'Fetching...' : 'Unavailable')}',
+                    ),
+                  ],
+                ),
+                trailing: Wrap(
+                  spacing: 0,
+                  children: [
+                    IconButton(
+                      tooltip: settings.isFavorite
+                          ? 'Remove from favorites'
+                          : 'Add to favorites',
+                      onPressed: () =>
+                          _updateSettings(ip, favorite: !settings.isFavorite),
+                      icon: Icon(
+                        settings.isFavorite ? Icons.star : Icons.star_border,
+                        color: settings.isFavorite
+                            ? Colors.amber.shade700
+                            : null,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Rename device',
+                      onPressed: () => _rename(ip),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
       ],
     );
   }
