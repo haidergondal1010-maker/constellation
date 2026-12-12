@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'router.dart';
 import 'theme.dart';
 
+import '../features/devices/presentation/widgets/device_topology_view.dart';
 import '../features/devices/presentation/pages/device_history_page.dart';
 
 import '../features/network/domain/models/network_device.dart';
@@ -174,7 +175,11 @@ class _DevicesPageState extends State<DevicesPage> {
   final DeviceHistoryTracker _historyTracker = DeviceHistoryTracker(
     DeviceHistoryService(),
   );
+  final NetworkInfoService _networkInfoService = NetworkInfoService();
 
+  String? _gatewayIp;
+  String? _localIp;
+  bool _showTopology = false;
   List<String> _devices = [];
   Map<String, String> _macAddresses = {};
   Map<String, String> _hostnames = {};
@@ -274,6 +279,9 @@ class _DevicesPageState extends State<DevicesPage> {
       _total = 254;
     });
 
+    final gatewayIp = await _networkInfoService.getWifiGatewayIP();
+    final localIp = await _networkInfoService.getWifiIP();
+
     try {
       final devices = await _discoveryService.discoverDevices(
         concurrency: 32,
@@ -342,6 +350,8 @@ class _DevicesPageState extends State<DevicesPage> {
         _hostnames = hostnames;
         _deviceTypes = deviceTypes;
         _preferences = migratedPreferences;
+        _gatewayIp = gatewayIp;
+        _localIp = localIp;
         _completed = _total;
       });
 
