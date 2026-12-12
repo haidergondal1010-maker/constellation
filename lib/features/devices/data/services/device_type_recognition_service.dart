@@ -121,7 +121,8 @@ class DeviceTypeRecognitionService {
       );
     }
 
-    if (_containsAny(normalized, [
+   if (RegExp(r'^v\d{4}$').hasMatch(normalized) ||
+    _containsAny(normalized, [
       'iphone',
       'ios-device',
       'pixel',

@@ -1,5 +1,4 @@
-
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/services/device_history_service.dart';
 import '../../domain/models/device_history_event.dart';
@@ -111,9 +110,12 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
                 _detail('Current IP', record.ipAddress),
                 _detail('MAC address', record.macAddress ?? 'Unavailable'),
                 _detail('Device type', record.deviceType.name),
-                _detail('Status', record.isPresent
-                    ? 'Detected in last scan'
-                    : 'Not detected in last scan'),
+                _detail(
+                  'Status',
+                  record.isPresent
+                      ? 'Detected in last scan'
+                      : 'Not detected in last scan',
+                ),
                 _detail('Times discovered', '${record.timesSeen}'),
                 _detail('First seen', _formatDate(record.firstSeenAt)),
                 _detail('Last seen', _formatDate(record.lastSeenAt)),
@@ -179,126 +181,128 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_error!),
-                        const SizedBox(height: 12),
-                        FilledButton(
-                          onPressed: _loadHistory,
-                          child: const Text('Retry'),
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_error!),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: _loadHistory,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : _records.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'No device history yet.\n'
+                  'Scan your network to start recording discovered devices.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : RefreshIndicator(
+              onRefresh: _loadHistory,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _summaryCard(
+                          'Total devices',
+                          '${_records.length}',
+                          Icons.devices,
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _summaryCard(
+                          'Detected',
+                          '$presentCount',
+                          Icons.wifi,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _summaryCard(
+                          'Not detected',
+                          '$absentCount',
+                          Icons.wifi_off,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Known devices',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  ..._records.map(
+                    (record) => Card(
+                      child: ListTile(
+                        leading: Icon(
+                          record.isPresent
+                              ? Icons.devices
+                              : Icons.devices_other,
+                        ),
+                        title: Text(
+                          record.hostname?.isNotEmpty == true
+                              ? record.hostname!
+                              : record.ipAddress,
+                        ),
+                        subtitle: Text(
+                          '${record.ipAddress}\n'
+                          '${record.timesSeen} discovery(s) · '
+                          '${record.isPresent ? 'Detected' : 'Not detected'}',
+                        ),
+                        isThreeLine: true,
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _showDeviceDetails(record),
+                      ),
                     ),
                   ),
-                )
-              : _records.isEmpty
-                  ? const Center(
+                  const SizedBox(height: 24),
+                  Text(
+                    'Recent network changes',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  if (_events.isEmpty)
+                    const Card(
                       child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'No device history yet.\n'
-                          'Scan your network to start recording discovered devices.',
-                          textAlign: TextAlign.center,
-                        ),
+                        padding: EdgeInsets.all(16),
+                        child: Text('No network changes recorded yet.'),
                       ),
                     )
-                  : RefreshIndicator(
-                      onRefresh: _loadHistory,
-                      child: ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _summaryCard(
-                                  'Total devices',
-                                  '${_records.length}',
-                                  Icons.devices,
-                                ),
+                  else
+                    ..._events
+                        .take(50)
+                        .map(
+                          (event) => Card(
+                            child: ListTile(
+                              leading: Icon(_eventIcon(event.type)),
+                              title: Text(_eventTitle(event.type)),
+                              subtitle: Text(
+                                '${event.hostname?.isNotEmpty == true ? event.hostname : event.ipAddress}\n'
+                                '${event.type == DeviceHistoryEventType.ipChanged ? '${event.previousIpAddress ?? 'Unknown'} → ${event.ipAddress}\n' : ''}'
+                                '${_formatDate(event.timestamp)}',
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _summaryCard(
-                                  'Detected',
-                                  '$presentCount',
-                                  Icons.wifi,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _summaryCard(
-                                  'Not detected',
-                                  '$absentCount',
-                                  Icons.wifi_off,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 24),
-                          Text(
-                            'Known devices',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 8),
-                          ..._records.map(
-                            (record) => Card(
-                              child: ListTile(
-                                leading: Icon(
-                                  record.isPresent
-                                      ? Icons.devices
-                                      : Icons.devices_other,
-                                ),
-                                title: Text(
-                                  record.hostname?.isNotEmpty == true
-                                      ? record.hostname!
-                                      : record.ipAddress,
-                                ),
-                                subtitle: Text(
-                                  '${record.ipAddress}\n'
-                                  '${record.timesSeen} discovery(s) · '
-                                  '${record.isPresent ? 'Detected' : 'Not detected'}',
-                                ),
-                                isThreeLine: true,
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: () => _showDeviceDetails(record),
-                              ),
+                              isThreeLine: true,
                             ),
                           ),
-                          const SizedBox(height: 24),
-                          Text(
-                            'Recent network changes',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 8),
-                          if (_events.isEmpty)
-                            const Card(
-                              child: Padding(
-                                padding: EdgeInsets.all(16),
-                                child: Text('No network changes recorded yet.'),
-                              ),
-                            )
-                          else
-                            ..._events.take(50).map(
-                              (event) => Card(
-                                child: ListTile(
-                                  leading: Icon(_eventIcon(event.type)),
-                                  title: Text(_eventTitle(event.type)),
-                                  subtitle: Text(
-                                    '${event.hostname?.isNotEmpty == true ? event.hostname : event.ipAddress}\n'
-                                    '${event.type == DeviceHistoryEventType.ipChanged ? '${event.previousIpAddress ?? 'Unknown'} → ${event.ipAddress}\n' : ''}'
-                                    '${_formatDate(event.timestamp)}',
-                                  ),
-                                  isThreeLine: true,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                        ),
+                ],
+              ),
+            ),
     );
   }
 
@@ -310,10 +314,7 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
           children: [
             Icon(icon),
             const SizedBox(height: 8),
-            Text(
-              value,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
+            Text(value, style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 4),
             Text(title, textAlign: TextAlign.center),
           ],
