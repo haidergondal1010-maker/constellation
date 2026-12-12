@@ -121,21 +121,22 @@ class DeviceTypeRecognitionService {
       );
     }
 
-    if (_containsAny(normalized, [
-      'iphone',
-      'ios-device',
-      'pixel',
-      'android',
-      'galaxy-phone',
-      'android-phone',
-      'smartphone',
-      'redmi',
-      'xiaomi',
-      'oppo',
-      'vivo',
-      'realme',
-      'oneplus',
-    ])) {
+    if (RegExp(r'^v\d{4}$').hasMatch(normalized) ||
+        _containsAny(normalized, [
+          'iphone',
+          'ios-device',
+          'pixel',
+          'android',
+          'galaxy-phone',
+          'android-phone',
+          'smartphone',
+          'redmi',
+          'xiaomi',
+          'oppo',
+          'vivo',
+          'realme',
+          'oneplus',
+        ])) {
       return DeviceTypeResult(
         type: DeviceType.smartphone,
         confidence: RecognitionConfidence.high,
