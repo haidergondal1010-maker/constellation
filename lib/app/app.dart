@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'router.dart';
 import 'theme.dart';
 
@@ -24,7 +26,7 @@ import '../features/network/data/services/connectivity_service.dart';
 import '../features/network/data/services/internet_service.dart';
 import '../features/monitoring/data/services/latency_service.dart';
 
-class ConstellationApp extends StatelessWidget {
+class ConstellationApp extends StatefulWidget {
   final LocationPermissionRequester? locationPermissionRequester;
   final NetworkInfoService? networkService;
   final ConnectivityService? connectivityService;
@@ -41,19 +43,62 @@ class ConstellationApp extends StatelessWidget {
   });
 
   @override
+  State<ConstellationApp> createState() => _ConstellationAppState();
+}
+
+class _ConstellationAppState extends State<ConstellationApp> {
+  static const String _themePreferenceKey = 'constellation_theme_mode';
+
+  ThemeMode _themeMode = ThemeMode.system;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadThemePreference();
+  }
+
+  Future<void> _loadThemePreference() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedTheme = prefs.getString(_themePreferenceKey);
+
+    if (savedTheme == null || !mounted) return;
+
+    setState(() {
+      _themeMode = ThemeMode.values.firstWhere(
+        (mode) => mode.name == savedTheme,
+        orElse: () => ThemeMode.system,
+      );
+    });
+  }
+
+  Future<void> _updateThemeMode(ThemeMode mode) async {
+    setState(() {
+      _themeMode = mode;
+    });
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themePreferenceKey, mode.name);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Constellation',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: _themeMode,
       initialRoute: AppRoutes.home,
+      themeAnimationDuration: Duration.zero,
       routes: {
         AppRoutes.home: (_) => AppShell(
-          locationPermissionRequester: locationPermissionRequester,
-          networkService: networkService,
-          connectivityService: connectivityService,
-          internetService: internetService,
-          latencyService: latencyService,
+          locationPermissionRequester: widget.locationPermissionRequester,
+          networkService: widget.networkService,
+          connectivityService: widget.connectivityService,
+          internetService: widget.internetService,
+          latencyService: widget.latencyService,
+          themeMode: _themeMode,
+          onThemeModeChanged: _updateThemeMode,
         ),
       },
     );
@@ -66,6 +111,8 @@ class AppShell extends StatefulWidget {
   final ConnectivityService? connectivityService;
   final InternetService? internetService;
   final LatencyService? latencyService;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChanged;
 
   const AppShell({
     super.key,
@@ -74,6 +121,8 @@ class AppShell extends StatefulWidget {
     this.connectivityService,
     this.internetService,
     this.latencyService,
+    required this.themeMode,
+    required this.onThemeModeChanged,
   });
 
   @override
@@ -100,10 +149,6 @@ class _AppShellState extends State<AppShell> {
             const Icon(Icons.hub_outlined),
             const SizedBox(width: 10),
             const Text('Constellation'),
-            const Spacer(),
-            Icon(Icons.circle, size: 10, color: Colors.grey.shade400),
-            const SizedBox(width: 6),
-            Text('Demo', style: Theme.of(context).textTheme.labelMedium),
           ],
         ),
       ),
@@ -121,7 +166,10 @@ class _AppShellState extends State<AppShell> {
             ),
             DevicesPage(onScanCompleted: _handleDeviceScanCompleted),
             const NetworkPage(),
-            const SettingsPage(),
+            SettingsPage(
+              themeMode: widget.themeMode,
+              onThemeModeChanged: widget.onThemeModeChanged,
+            ),
           ],
         ),
       ),
@@ -752,54 +800,88 @@ class NetworkPage extends StatelessWidget {
 }
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChanged;
 
-  @override
-  Widget build(BuildContext context) {
-    return const _PlaceholderPage(
-      icon: Icons.settings_outlined,
-      title: 'Settings',
-      description:
-          'Configure application preferences, '
-          'monitoring options, and supported router connections.',
-    );
-  }
-}
-
-class _PlaceholderPage extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String description;
-
-  const _PlaceholderPage({
-    required this.icon,
-    required this.title,
-    required this.description,
+  const SettingsPage({
+    super.key,
+    required this.themeMode,
+    required this.onThemeModeChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 64, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(height: 20),
-            Text(
-              title,
-              style: Theme.of(context).textTheme.headlineMedium,
-              textAlign: TextAlign.center,
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Appearance', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Theme',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Choose how Constellation looks.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 16),
+                  SegmentedButton<ThemeMode>(
+                    showSelectedIcon: false,
+                    expandedInsets: EdgeInsets.zero,
+                    segments: const [
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        label: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.brightness_auto),
+                            SizedBox(height: 6),
+                            Text('System'),
+                          ],
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        label: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.light_mode),
+                            SizedBox(height: 6),
+                            Text('Light'),
+                          ],
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.dark,
+                        label: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.dark_mode),
+                            SizedBox(height: 6),
+                            Text('Dark'),
+                          ],
+                        ),
+                      ),
+                    ],
+                    selected: {themeMode},
+                    onSelectionChanged: (selection) {
+                      onThemeModeChanged(selection.first);
+                    },
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              description,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
