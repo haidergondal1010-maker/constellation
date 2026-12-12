@@ -388,6 +388,99 @@ class _DevicesPageState extends State<DevicesPage> {
     }
   }
 
+  void _showDeviceDetails(NetworkDevice device) {
+    final typeResult = _deviceTypes[device.ipAddress];
+    final isLocal = device.ipAddress == _localIp;
+
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+
+        Widget detailRow(String label, String value) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 105,
+                  child: Text(
+                    label,
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                ),
+                Expanded(
+                  child: SelectableText(
+                    value,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(
+                _deviceTypeIcon(typeResult?.type ?? DeviceType.unknown),
+                color: colors.primary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  device.displayName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isLocal)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Chip(
+                      avatar: const Icon(Icons.phone_android, size: 18),
+                      label: const Text('This device'),
+                    ),
+                  ),
+                detailRow('Device type', typeResult?.displayName ?? 'Unknown'),
+                detailRow('Confidence', typeResult?.confidence.name ?? 'none'),
+                if (typeResult?.manufacturer != null)
+                  detailRow('Manufacturer', typeResult!.manufacturer!),
+                detailRow('IP address', device.ipAddress),
+                detailRow('MAC address', device.macAddress ?? 'Unavailable'),
+                detailRow('Hostname', device.hostname ?? 'Unavailable'),
+                if (typeResult?.reason.isNotEmpty == true) ...[
+                  const Divider(height: 24),
+                  Text(
+                    'Recognition details',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(typeResult!.reason),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -535,6 +628,9 @@ class _DevicesPageState extends State<DevicesPage> {
               deviceTypes: _deviceTypes,
               gatewayIp: _gatewayIp,
               localIp: _localIp,
+              onDeviceTap: (device) {
+                _showDeviceDetails(device);
+              },
             ),
           )
         else
