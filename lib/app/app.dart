@@ -5,6 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'router.dart';
 import 'theme.dart';
 
+import '../features/devices/presentation/pages/device_history_page.dart';
+
+import '../features/network/domain/models/network_device.dart';
+import '../features/devices/data/services/device_history_service.dart';
+import '../features/devices/data/services/device_history_tracker.dart';
+
 import '../features/dashboard/presentation/dashboard_page.dart';
 
 import '../features/devices/domain/models/device_type.dart';
@@ -165,6 +171,9 @@ class _DevicesPageState extends State<DevicesPage> {
   final DeviceDiscoveryService _discoveryService = DeviceDiscoveryService();
   final DevicePreferencesService _preferencesService =
       DevicePreferencesService();
+  final DeviceHistoryTracker _historyTracker = DeviceHistoryTracker(
+    DeviceHistoryService(),
+  );
 
   List<String> _devices = [];
   Map<String, String> _macAddresses = {};
@@ -297,6 +306,29 @@ class _DevicesPageState extends State<DevicesPage> {
         macAddresses: macAddresses,
       );
 
+      final historyDevices = devices.map((ip) {
+        return NetworkDevice(
+          id: macAddresses[ip]?.toUpperCase() ?? ip,
+          ipAddress: ip,
+          macAddress: macAddresses[ip],
+          hostname: hostnames[ip],
+          discoveredAt: DateTime.now(),
+        );
+      }).toList();
+
+      try {
+        await _historyTracker.processScan(
+          devices: historyDevices,
+          deviceTypes: {
+            for (final entry in deviceTypes.entries)
+              entry.key: entry.value.type,
+          },
+          scanCompleted: true,
+        );
+      } catch (historyError) {
+        debugPrint('Device history update failed: $historyError');
+      }
+
       if (!mounted) return;
 
       final migratedPreferences = await _preferencesService
@@ -364,6 +396,17 @@ class _DevicesPageState extends State<DevicesPage> {
         const SizedBox(height: 8),
         const Text(
           'Scan the Wi-Fi network your phone is connected to. Your laptop must be on the same Wi-Fi network and allow ping replies to be discovered.',
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const DeviceHistoryPage()),
+            );
+          },
+          icon: const Icon(Icons.history),
+          label: const Text('Device History'),
         ),
         const SizedBox(height: 16),
         FilledButton.icon(
