@@ -1,4 +1,3 @@
-
 import 'device_type.dart';
 
 class DeviceHistoryRecord {
@@ -47,8 +46,7 @@ class DeviceHistoryRecord {
       lastSeenAt: lastSeenAt ?? this.lastSeenAt,
       timesSeen: timesSeen ?? this.timesSeen,
       isPresent: isPresent ?? this.isPresent,
-      previousIpAddresses:
-          previousIpAddresses ?? this.previousIpAddresses,
+      previousIpAddresses: previousIpAddresses ?? this.previousIpAddresses,
     );
   }
 
@@ -82,8 +80,7 @@ class DeviceHistoryRecord {
       timesSeen: json['timesSeen'] as int? ?? 1,
       isPresent: json['isPresent'] as bool? ?? false,
       previousIpAddresses:
-          (json['previousIpAddresses'] as List<dynamic>?)
-              ?.cast<String>() ??
+          (json['previousIpAddresses'] as List<dynamic>?)?.cast<String>() ??
           const [],
     );
   }

@@ -1,9 +1,4 @@
-enum DeviceHistoryEventType {
-  newDevice,
-  ipChanged,
-  returned,
-  notDetected,
-}
+enum DeviceHistoryEventType { newDevice, ipChanged, returned, notDetected }
 
 class DeviceHistoryEvent {
   final String id;

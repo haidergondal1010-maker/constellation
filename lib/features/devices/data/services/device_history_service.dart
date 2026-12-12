@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,9 +23,8 @@ class DeviceHistoryService {
     return decoded
         .whereType<Map>()
         .map(
-          (item) => DeviceHistoryRecord.fromJson(
-            Map<String, dynamic>.from(item),
-          ),
+          (item) =>
+              DeviceHistoryRecord.fromJson(Map<String, dynamic>.from(item)),
         )
         .toList();
   }
@@ -43,9 +41,8 @@ class DeviceHistoryService {
     return decoded
         .whereType<Map>()
         .map(
-          (item) => DeviceHistoryEvent.fromJson(
-            Map<String, dynamic>.from(item),
-          ),
+          (item) =>
+              DeviceHistoryEvent.fromJson(Map<String, dynamic>.from(item)),
         )
         .toList();
   }

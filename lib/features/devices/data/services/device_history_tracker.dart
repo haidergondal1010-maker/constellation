@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 
 import '../../domain/models/device_history_event.dart';
@@ -14,9 +13,9 @@ class DeviceHistoryTracker {
 
   Future<void> processScan({
     required List<NetworkDevice> devices,
+    required Map<String, DeviceType> deviceTypes,
     required bool scanCompleted,
   }) async {
-    // Never update history using incomplete or failed scans.
     if (!scanCompleted) return;
 
     final records = await _historyService.loadRecords();
@@ -30,7 +29,6 @@ class DeviceHistoryTracker {
 
     final currentDevices = <String, NetworkDevice>{};
 
-    // Deduplicate devices using MAC when available, otherwise IP.
     for (final device in devices) {
       final identifier = _getIdentifier(device);
       currentDevices[identifier] = device;
@@ -42,19 +40,17 @@ class DeviceHistoryTracker {
       final existing = recordsById[identifier];
 
       if (existing == null) {
-        final record = DeviceHistoryRecord(
+        recordsById[identifier] = DeviceHistoryRecord(
           id: identifier,
           ipAddress: device.ipAddress,
           macAddress: device.macAddress,
           hostname: device.hostname,
-          deviceType: DeviceType.unknown,
+          deviceType: deviceTypes[device.ipAddress] ?? DeviceType.unknown,
           firstSeenAt: now,
           lastSeenAt: now,
           timesSeen: 1,
           isPresent: true,
         );
-
-        recordsById[identifier] = record;
 
         events.add(
           DeviceHistoryEvent(
@@ -84,6 +80,7 @@ class DeviceHistoryTracker {
         ipAddress: device.ipAddress,
         macAddress: device.macAddress ?? existing.macAddress,
         hostname: device.hostname ?? existing.hostname,
+        deviceType: deviceTypes[device.ipAddress] ?? existing.deviceType,
         lastSeenAt: now,
         timesSeen: existing.timesSeen + 1,
         isPresent: true,
@@ -118,7 +115,6 @@ class DeviceHistoryTracker {
       }
     }
 
-    // Mark previously known devices that were not found in this scan.
     for (final entry in recordsById.entries.toList()) {
       final identifier = entry.key;
       final record = entry.value;
@@ -151,10 +147,10 @@ class DeviceHistoryTracker {
   }
 
   String _getIdentifier(NetworkDevice device) {
-    final mac = device.macAddress?.trim().toUpperCase();
+    final mac = device.macAddress?.trim();
 
     if (mac != null && mac.isNotEmpty) {
-      return mac;
+      return mac.toUpperCase();
     }
 
     return device.ipAddress;

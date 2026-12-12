@@ -5,6 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'router.dart';
 import 'theme.dart';
 
+import '../features/network/domain/models/network_device.dart';
+import '../features/devices/data/services/device_history_service.dart';
+import '../features/devices/data/services/device_history_tracker.dart';
+
 import '../features/dashboard/presentation/dashboard_page.dart';
 
 import '../features/devices/domain/models/device_type.dart';
@@ -165,6 +169,9 @@ class _DevicesPageState extends State<DevicesPage> {
   final DeviceDiscoveryService _discoveryService = DeviceDiscoveryService();
   final DevicePreferencesService _preferencesService =
       DevicePreferencesService();
+  final DeviceHistoryTracker _historyTracker = DeviceHistoryTracker(
+    DeviceHistoryService(),
+  );
 
   List<String> _devices = [];
   Map<String, String> _macAddresses = {};
@@ -296,6 +303,30 @@ class _DevicesPageState extends State<DevicesPage> {
         hostnames: hostnames,
         macAddresses: macAddresses,
       );
+
+      final historyDevices = devices.map((ip) {
+  return NetworkDevice(
+    id: macAddresses[ip]?.toUpperCase() ?? ip,
+    ipAddress: ip,
+    macAddress: macAddresses[ip],
+    hostname: hostnames[ip],
+    discoveredAt: DateTime.now(),
+  );
+}).toList();
+
+try {
+  await _historyTracker.processScan(
+    devices: historyDevices,
+    deviceTypes: {
+      for (final entry in deviceTypes.entries)
+        entry.key: entry.value.type,
+    },
+    scanCompleted: true,
+  );
+} catch (historyError) {
+  debugPrint('Device history update failed: $historyError');
+}
+
 
       if (!mounted) return;
 
