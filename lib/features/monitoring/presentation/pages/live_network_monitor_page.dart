@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../controllers/connection_quality_controller.dart';
 import '../controllers/live_monitoring_controller.dart';
 
 class LiveNetworkMonitorPage extends StatefulWidget {
@@ -11,16 +12,19 @@ class LiveNetworkMonitorPage extends StatefulWidget {
 
 class _LiveNetworkMonitorPageState extends State<LiveNetworkMonitorPage> {
   late final LiveMonitoringController _controller;
+  late final ConnectionQualityController _qualityController;
 
   @override
   void initState() {
     super.initState();
     _controller = LiveMonitoringController();
+    _qualityController = ConnectionQualityController();
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _qualityController.dispose();
     super.dispose();
   }
 
@@ -50,7 +54,7 @@ class _LiveNetworkMonitorPageState extends State<LiveNetworkMonitorPage> {
     final colors = Theme.of(context).colorScheme;
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: Listenable.merge([_controller, _qualityController]),
       builder: (context, _) {
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -158,6 +162,115 @@ class _LiveNetworkMonitorPageState extends State<LiveNetworkMonitorPage> {
                 ),
               ),
             ],
+
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Connection quality',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _qualityController.isLoading
+                      ? null
+                      : _qualityController.isMeasuring
+                      ? _qualityController.stop
+                      : _qualityController.start,
+                  icon: Icon(
+                    _qualityController.isMeasuring
+                        ? Icons.stop
+                        : Icons.play_arrow,
+                  ),
+                  label: Text(
+                    _qualityController.isMeasuring ? 'Stop' : 'Start',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.circle,
+                          size: 10,
+                          color: switch (_qualityController.status) {
+                            ConnectionStatus.stable => Colors.green,
+                            ConnectionStatus.unstable => Colors.orange,
+                            ConnectionStatus.poor => Colors.red,
+                            ConnectionStatus.unavailable => Colors.grey,
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                        Text(switch (_qualityController.status) {
+                          ConnectionStatus.stable => 'Stable',
+                          ConnectionStatus.unstable => 'Unstable',
+                          ConnectionStatus.poor => 'Poor',
+                          ConnectionStatus.unavailable => 'No data',
+                        }, style: Theme.of(context).textTheme.titleSmall),
+                        const Spacer(),
+                        Text(
+                          _qualityController.isMeasuring
+                              ? 'Measuring'
+                              : 'Stopped',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _QualityMetric(
+                            label: 'Latency',
+                            value: _qualityController.latencyMs == null
+                                ? '--'
+                                : '${_qualityController.latencyMs} ms',
+                            icon: Icons.speed,
+                          ),
+                        ),
+                        Expanded(
+                          child: _QualityMetric(
+                            label: 'Jitter',
+                            value:
+                                '${_qualityController.jitterMs.toStringAsFixed(1)} ms',
+                            icon: Icons.show_chart,
+                          ),
+                        ),
+                        Expanded(
+                          child: _QualityMetric(
+                            label: 'Probe failures',
+                            value:
+                                '${_qualityController.failureRate.toStringAsFixed(1)}%',
+                            icon: Icons.warning_amber,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Text(
+                          'Successful: ${_qualityController.successfulProbes}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const Spacer(),
+                        Text(
+                          'Failed: ${_qualityController.failedProbes}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
 
             const SizedBox(height: 20),
             Text(
@@ -394,4 +507,38 @@ class _TrafficGraphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TrafficGraphPainter oldDelegate) => true;
+}
+
+class _QualityMetric extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+
+  const _QualityMetric({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Icon(icon, color: Theme.of(context).colorScheme.primary, size: 22),
+        const SizedBox(height: 8),
+        Text(
+          value,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
 }
