@@ -456,6 +456,25 @@ class _DevicesPageState extends State<DevicesPage> {
           const SizedBox(height: 8),
           SegmentedButton<bool>(
             segments: const [
+              ButtonSegment(
+                value: false,
+                label: Text('Cards'),
+                icon: Icon(Icons.view_list),
+              ),
+              ButtonSegment(
+                value: true,
+                label: Text('Topology'),
+                icon: Icon(Icons.hub_outlined),
+              ),
+            ],
+            selected: {_showTopology},
+            onSelectionChanged: (selection) {
+              setState(() => _showTopology = selection.first);
+            },
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<bool>(
+            segments: const [
               ButtonSegment(value: false, label: Text('All devices')),
               ButtonSegment(value: true, label: Text('Favorites')),
             ],
@@ -497,55 +516,80 @@ class _DevicesPageState extends State<DevicesPage> {
               'No favorite devices yet. Star a device to save it here.',
             ),
           ),
-        ...shownDevices.map((ip) {
-          final settings = _settings(ip);
-          final label = settings.label?.trim();
-          return Card(
-            child: ListTile(
-              leading: Icon(
-                _deviceTypeIcon(_deviceTypes[ip]?.type ?? DeviceType.unknown),
-              ),
-              title: Text(label == null || label.isEmpty ? 'Device' : label),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Type: ${_deviceTypes[ip]?.displayName ?? 'Unknown'}'),
-                  const SizedBox(height: 4),
-                  SelectableText('IP: $ip'),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    'Hostname: ${_hostnames[ip] ?? 'Unavailable'}',
-                  ),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    'MAC: ${_macAddresses[ip] ?? (_isScanning ? 'Fetching...' : 'Unavailable')}',
-                  ),
-                ],
-              ),
-              trailing: Wrap(
-                spacing: 0,
-                children: [
-                  IconButton(
-                    tooltip: settings.isFavorite
-                        ? 'Remove from favorites'
-                        : 'Add to favorites',
-                    onPressed: () =>
-                        _updateSettings(ip, favorite: !settings.isFavorite),
-                    icon: Icon(
-                      settings.isFavorite ? Icons.star : Icons.star_border,
-                      color: settings.isFavorite ? Colors.amber.shade700 : null,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Rename device',
-                    onPressed: () => _rename(ip),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                ],
-              ),
+        if (_showTopology)
+          SizedBox(
+            height: 520,
+            child: DeviceTopologyView(
+              devices: shownDevices.map((ip) {
+                final settings = _settings(ip);
+
+                return NetworkDevice(
+                  id: _macAddresses[ip]?.toUpperCase() ?? ip,
+                  ipAddress: ip,
+                  macAddress: _macAddresses[ip],
+                  hostname: _hostnames[ip],
+                  label: settings.label,
+                  discoveredAt: DateTime.now(),
+                );
+              }).toList(),
+              deviceTypes: _deviceTypes,
+              gatewayIp: _gatewayIp,
+              localIp: _localIp,
             ),
-          );
-        }),
+          )
+        else
+          ...shownDevices.map((ip) {
+            final settings = _settings(ip);
+            final label = settings.label?.trim();
+
+            return Card(
+              child: ListTile(
+                leading: Icon(
+                  _deviceTypeIcon(_deviceTypes[ip]?.type ?? DeviceType.unknown),
+                ),
+                title: Text(label == null || label.isEmpty ? 'Device' : label),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Type: ${_deviceTypes[ip]?.displayName ?? 'Unknown'}'),
+                    const SizedBox(height: 4),
+                    SelectableText('IP: $ip'),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      'Hostname: ${_hostnames[ip] ?? 'Unavailable'}',
+                    ),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      'MAC: ${_macAddresses[ip] ?? (_isScanning ? 'Fetching...' : 'Unavailable')}',
+                    ),
+                  ],
+                ),
+                trailing: Wrap(
+                  spacing: 0,
+                  children: [
+                    IconButton(
+                      tooltip: settings.isFavorite
+                          ? 'Remove from favorites'
+                          : 'Add to favorites',
+                      onPressed: () =>
+                          _updateSettings(ip, favorite: !settings.isFavorite),
+                      icon: Icon(
+                        settings.isFavorite ? Icons.star : Icons.star_border,
+                        color: settings.isFavorite
+                            ? Colors.amber.shade700
+                            : null,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Rename device',
+                      onPressed: () => _rename(ip),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
       ],
     );
   }
