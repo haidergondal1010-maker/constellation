@@ -6,6 +6,8 @@ import '../../network/data/services/connectivity_service.dart';
 import '../../network/data/services/internet_service.dart';
 import '../../monitoring/data/services/latency_service.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../network/data/services/speed_test_service.dart';
 
 typedef LocationPermissionRequester = Future<bool> Function();
@@ -54,6 +56,7 @@ class _DashboardPageState extends State<DashboardPage> {
   late final LatencyService _latencyService;
   final SpeedTestService _speedTestService = SpeedTestService();
   double? _downloadMbps;
+  DateTime? _lastSpeedTestTime;
   double? _uploadMbps;
   bool _isTestingSpeed = false;
   String? _speedTestError;
@@ -63,6 +66,7 @@ class _DashboardPageState extends State<DashboardPage> {
   bool? _internetAvailable;
   bool? _networkAvailable;
   bool _launchSpeedTestChecked = false;
+  bool _speedTestInProgress = false;
   bool _hasStartedLaunchSpeedTest = false;
 
   String? _wifiName;
@@ -75,6 +79,7 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
+    _loadLastSpeedTestTime();
     _networkService = widget.networkService;
     _connectivityService = widget.connectivityService;
     _internetService = widget.internetService;
@@ -88,6 +93,17 @@ class _DashboardPageState extends State<DashboardPage> {
       }
     });
   }
+
+Future<void> _loadLastSpeedTestTime() async {
+  final prefs = await SharedPreferences.getInstance();
+  final timestamp = prefs.getInt('last_speed_test_timestamp');
+
+  if (!mounted || timestamp == null) return;
+
+  setState(() {
+    _lastSpeedTestTime = DateTime.fromMillisecondsSinceEpoch(timestamp);
+  });
+}
 
   @override
   void didUpdateWidget(covariant DashboardPage oldWidget) {
@@ -194,6 +210,9 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _runSpeedTest() async {
+    if (_speedTestInProgress) return;
+    _speedTestInProgress = true;
+
     setState(() {
       _isTestingSpeed = true;
       _speedTestError = null;
@@ -217,16 +236,28 @@ class _DashboardPageState extends State<DashboardPage> {
 
       if (!mounted) return;
 
-      setState(() {
-        _downloadMbps = result.downloadMbps;
-        _uploadMbps = result.uploadMbps;
-      });
+      final completedAt = DateTime.now();
+final prefs = await SharedPreferences.getInstance();
+
+await prefs.setInt(
+  'last_speed_test_timestamp',
+  completedAt.millisecondsSinceEpoch,
+);
+
+if (!mounted) return;
+
+setState(() {
+  _downloadMbps = result.downloadMbps;
+  _uploadMbps = result.uploadMbps;
+  _lastSpeedTestTime = completedAt;
+});
     } catch (e) {
+      debugPrint('Speed test failed: $e');
+
       if (!mounted) return;
 
       setState(() {
-        _speedTestError =
-            'Speed test failed. Check your internet connection and try again.';
+        _speedTestError = 'Speed test failed: $e';
       });
     } finally {
       if (mounted) {
@@ -234,6 +265,8 @@ class _DashboardPageState extends State<DashboardPage> {
           _isTestingSpeed = false;
         });
       }
+
+      _speedTestInProgress = false;
     }
   }
 
