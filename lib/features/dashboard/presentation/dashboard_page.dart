@@ -1,13 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../network/data/services/network_info_service.dart';
 import '../../network/data/services/connectivity_service.dart';
 import '../../network/data/services/internet_service.dart';
 import '../../monitoring/data/services/latency_service.dart';
-
-import 'package:shared_preferences/shared_preferences.dart';
-
 import '../../network/data/services/speed_test_service.dart';
 
 typedef LocationPermissionRequester = Future<bool> Function();
@@ -49,22 +47,28 @@ class DashboardPage extends StatefulWidget {
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
-class _DashboardPageState extends State<DashboardPage> {
+class _DashboardPageState extends State<DashboardPage>
+    with WidgetsBindingObserver {
   late final NetworkInfoService _networkService;
   late final ConnectivityService _connectivityService;
   late final InternetService _internetService;
   late final LatencyService _latencyService;
+
   final SpeedTestService _speedTestService = SpeedTestService();
+
   double? _downloadMbps;
-  DateTime? _lastSpeedTestTime;
   double? _uploadMbps;
+  DateTime? _lastSpeedTestTime;
+
   bool _isTestingSpeed = false;
   String? _speedTestError;
   String _speedTestStage = '';
   double _speedTestProgress = 0;
+
   int? _latencyMs;
   bool? _internetAvailable;
   bool? _networkAvailable;
+
   bool _launchSpeedTestChecked = false;
   bool _speedTestInProgress = false;
   bool _hasStartedLaunchSpeedTest = false;
@@ -76,17 +80,20 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _isLoading = true;
   bool _hasCompletedInitialLoad = false;
   String? _message;
+
   @override
   void initState() {
     super.initState();
-    _loadLastSpeedTestTime();
+
+    WidgetsBinding.instance.addObserver(this);
+
     _networkService = widget.networkService;
     _connectivityService = widget.connectivityService;
     _internetService = widget.internetService;
     _latencyService = widget.latencyService;
 
-    // Wait until the first frame is mounted before requesting Android
-    // permissions or calling platform plugins.
+    _loadLastSpeedTestTime();
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _refreshNetworkInfo();
@@ -94,15 +101,48 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadLastSpeedTestTime();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   Future<void> _loadLastSpeedTestTime() async {
-    final prefs = await SharedPreferences.getInstance();
-    final timestamp = prefs.getInt('last_speed_test_timestamp');
+    try {
+      final prefs = await SharedPreferences.getInstance();
 
-    if (!mounted || timestamp == null) return;
+      // Important: refresh the cached values written by WorkManager.
+      await prefs.reload();
 
-    setState(() {
-      _lastSpeedTestTime = DateTime.fromMillisecondsSinceEpoch(timestamp);
-    });
+      final timestamp = prefs.getInt('last_speed_test_timestamp');
+      final download = prefs.getDouble('last_speed_test_download');
+      final upload = prefs.getDouble('last_speed_test_upload');
+
+      if (!mounted) return;
+
+      setState(() {
+        _downloadMbps = download;
+        _uploadMbps = upload;
+
+        _lastSpeedTestTime = timestamp == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(timestamp);
+      });
+
+      debugPrint(
+        'Loaded saved speed test: '
+        'download=$download, upload=$upload, timestamp=$timestamp',
+      );
+    } catch (e) {
+      debugPrint('Could not load saved speed test: $e');
+    }
   }
 
   @override
@@ -234,10 +274,12 @@ class _DashboardPageState extends State<DashboardPage> {
         },
       );
 
-      if (!mounted) return;
-
       final completedAt = DateTime.now();
       final prefs = await SharedPreferences.getInstance();
+
+      await prefs.setDouble('last_speed_test_download', result.downloadMbps);
+
+      await prefs.setDouble('last_speed_test_upload', result.uploadMbps);
 
       await prefs.setInt(
         'last_speed_test_timestamp',
@@ -251,6 +293,8 @@ class _DashboardPageState extends State<DashboardPage> {
         _uploadMbps = result.uploadMbps;
         _lastSpeedTestTime = completedAt;
       });
+
+      debugPrint('Speed test saved successfully at $completedAt');
     } catch (e) {
       debugPrint('Speed test failed: $e');
 
@@ -270,11 +314,26 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  String _formatLastTestTime() {
+    if (_lastSpeedTestTime == null) {
+      return 'Last successful test: Never';
+    }
+
+    final date = MaterialLocalizations.of(context)
+        .formatMediumDate(_lastSpeedTestTime!);
+
+    final time = MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(_lastSpeedTestTime!));
+
+    return 'Last successful test: $date $time';
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_hasCompletedInitialLoad) {
       return const _DashboardLoadingView();
     }
+
     final colors = Theme.of(context).colorScheme;
     final cardWidth = (MediaQuery.sizeOf(context).width - 44) / 2;
 
@@ -434,7 +493,6 @@ class _DashboardPageState extends State<DashboardPage> {
                 unit: 'ms',
               ),
             ),
-
             SizedBox(
               width: cardWidth,
               child: _MetricCard(
@@ -457,7 +515,6 @@ class _DashboardPageState extends State<DashboardPage> {
                 unit: 'Mbps',
               ),
             ),
-
             SizedBox(
               width: cardWidth,
               child: _MetricCard(
@@ -489,16 +546,14 @@ class _DashboardPageState extends State<DashboardPage> {
         ],
 
         const SizedBox(height: 8),
+
         Row(
           children: [
             const Icon(Icons.schedule, size: 16),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                _lastSpeedTestTime == null
-                    ? 'Last tested: Never'
-                    : 'Last tested: ${MaterialLocalizations.of(context).formatMediumDate(_lastSpeedTestTime!)} '
-                          '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_lastSpeedTestTime!))}',
+                _formatLastTestTime(),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -507,10 +562,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
         if (_speedTestError != null) ...[
           const SizedBox(height: 8),
-          Text(
-            _speedTestError!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
+          Text(_speedTestError!, style: TextStyle(color: colors.error)),
         ],
 
         const SizedBox(height: 24),

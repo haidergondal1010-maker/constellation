@@ -24,6 +24,7 @@ import '../features/dashboard/presentation/dashboard_page.dart';
 
 import '../features/devices/domain/models/device_type.dart';
 import '../features/devices/data/services/device_preferences_service.dart';
+import '../features/devices/data/services/device_scan_snapshot_service.dart';
 
 import '../features/monitoring/presentation/pages/live_network_monitor_page.dart';
 import '../features/network/data/services/network_info_service.dart';
@@ -291,9 +292,12 @@ class DevicesPage extends StatefulWidget {
   State<DevicesPage> createState() => _DevicesPageState();
 }
 
-class _DevicesPageState extends State<DevicesPage> {
+class _DevicesPageState extends State<DevicesPage> with WidgetsBindingObserver {
   final DevicePreferencesService _preferencesService =
       DevicePreferencesService();
+  final DeviceScanSnapshotService _snapshotService =
+      DeviceScanSnapshotService();
+  DateTime? _lastScanTime;
   String? _gatewayIp;
   String? _localIp;
   bool _showTopology = false;
@@ -315,7 +319,46 @@ class _DevicesPageState extends State<DevicesPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadPreferences();
+  }
+
+  Future<void> _loadSavedSnapshot() async {
+    final snapshot = await _snapshotService.load();
+    final timestamp = await _snapshotService.loadTimestamp();
+
+    if (!mounted) return;
+
+    setState(() {
+      if (snapshot != null) {
+        _devices = snapshot.devices;
+        _macAddresses = snapshot.macAddresses;
+        _hostnames = snapshot.hostnames;
+        _deviceTypes = snapshot.deviceTypes;
+        _gatewayIp = snapshot.gatewayIp;
+        _localIp = snapshot.localIp;
+        _hasScanned = true;
+      }
+
+      _lastScanTime = timestamp;
+    });
+
+    if (snapshot != null) {
+      widget.onScanCompleted(snapshot.devices.length);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadSavedSnapshot();
+    }
   }
 
   @override
@@ -339,7 +382,7 @@ class _DevicesPageState extends State<DevicesPage> {
         _isLoadingPreferences = false;
         _preferencesLoaded = true;
       });
-
+      await _loadSavedSnapshot();
       _checkLaunchScan();
     } catch (error) {
       if (!mounted) return;
@@ -461,6 +504,7 @@ class _DevicesPageState extends State<DevicesPage> {
           }
         },
       );
+      final lastScanTime = await _snapshotService.loadTimestamp();
 
       if (!mounted) return;
 
@@ -472,6 +516,7 @@ class _DevicesPageState extends State<DevicesPage> {
         _preferences = result.preferences;
         _gatewayIp = result.gatewayIp;
         _localIp = result.localIp;
+        _lastScanTime = lastScanTime;
         _completed = _total;
       });
 
@@ -642,6 +687,22 @@ class _DevicesPageState extends State<DevicesPage> {
                 )
               : const Icon(Icons.radar),
           label: Text(_isScanning ? 'Scanning...' : 'Scan network'),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            const Icon(Icons.schedule, size: 16),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                _lastScanTime == null
+                    ? 'Last scan: Never'
+                    : 'Last scan: ${MaterialLocalizations.of(context).formatMediumDate(_lastScanTime!)} '
+                          '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_lastScanTime!))}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
         ),
         if (_isScanning) ...[
           const SizedBox(height: 20),
