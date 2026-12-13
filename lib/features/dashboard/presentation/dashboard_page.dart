@@ -94,16 +94,16 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
-Future<void> _loadLastSpeedTestTime() async {
-  final prefs = await SharedPreferences.getInstance();
-  final timestamp = prefs.getInt('last_speed_test_timestamp');
+  Future<void> _loadLastSpeedTestTime() async {
+    final prefs = await SharedPreferences.getInstance();
+    final timestamp = prefs.getInt('last_speed_test_timestamp');
 
-  if (!mounted || timestamp == null) return;
+    if (!mounted || timestamp == null) return;
 
-  setState(() {
-    _lastSpeedTestTime = DateTime.fromMillisecondsSinceEpoch(timestamp);
-  });
-}
+    setState(() {
+      _lastSpeedTestTime = DateTime.fromMillisecondsSinceEpoch(timestamp);
+    });
+  }
 
   @override
   void didUpdateWidget(covariant DashboardPage oldWidget) {
@@ -237,20 +237,20 @@ Future<void> _loadLastSpeedTestTime() async {
       if (!mounted) return;
 
       final completedAt = DateTime.now();
-final prefs = await SharedPreferences.getInstance();
+      final prefs = await SharedPreferences.getInstance();
 
-await prefs.setInt(
-  'last_speed_test_timestamp',
-  completedAt.millisecondsSinceEpoch,
-);
+      await prefs.setInt(
+        'last_speed_test_timestamp',
+        completedAt.millisecondsSinceEpoch,
+      );
 
-if (!mounted) return;
+      if (!mounted) return;
 
-setState(() {
-  _downloadMbps = result.downloadMbps;
-  _uploadMbps = result.uploadMbps;
-  _lastSpeedTestTime = completedAt;
-});
+      setState(() {
+        _downloadMbps = result.downloadMbps;
+        _uploadMbps = result.uploadMbps;
+        _lastSpeedTestTime = completedAt;
+      });
     } catch (e) {
       debugPrint('Speed test failed: $e');
 
@@ -487,6 +487,23 @@ setState(() {
           const SizedBox(height: 12),
           LinearProgressIndicator(value: _speedTestProgress),
         ],
+
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            const Icon(Icons.schedule, size: 16),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                _lastSpeedTestTime == null
+                    ? 'Last tested: Never'
+                    : 'Last tested: ${MaterialLocalizations.of(context).formatMediumDate(_lastSpeedTestTime!)} '
+                          '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_lastSpeedTestTime!))}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
 
         if (_speedTestError != null) ...[
           const SizedBox(height: 8),
