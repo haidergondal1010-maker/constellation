@@ -50,6 +50,8 @@ dependencies:
   shared_preferences: ^2.5.4
   material_ui: ^1.13.0
   workmanager: ^0.10.10
+  constellation_native:
+    path: packages/constellation_native
 
 dev_dependencies:
   flutter_test:

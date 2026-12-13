@@ -29,6 +29,14 @@ class DeviceHistoryService {
         .toList();
   }
 
+  Future<void> deleteAllDevices() async {
+    await clearAllHistory();
+  }
+
+  Future<void> deleteDevice(String deviceId) async {
+    await deleteDeviceHistory(deviceId);
+  }
+
   Future<List<DeviceHistoryEvent>> loadEvents() async {
     final preferences = await SharedPreferences.getInstance();
     final raw = preferences.getString(_eventsKey);
@@ -70,5 +78,43 @@ class DeviceHistoryService {
     );
 
     await preferences.setString(_eventsKey, encoded);
+  }
+
+  Future<void> deleteDeviceHistory(String deviceId) async {
+    final records = await loadRecords();
+    final events = await loadEvents();
+
+    await saveRecords(
+      records.where((record) => record.id != deviceId).toList(),
+    );
+
+    await saveEvents(
+      events.where((event) => event.deviceId != deviceId).toList(),
+    );
+  }
+
+  Future<void> deleteEvent(String eventId) async {
+    final events = await loadEvents();
+
+    await saveEvents(events.where((event) => event.id != eventId).toList());
+  }
+
+  Future<void> deleteEvents(Set<String> eventIds) async {
+    final events = await loadEvents();
+
+    events.removeWhere((event) => eventIds.contains(event.id));
+
+    await saveEvents(events);
+  }
+
+  Future<void> clearDeviceRecords() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(_recordsKey);
+  }
+
+  Future<void> clearAllHistory() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(_recordsKey);
+    await preferences.remove(_eventsKey);
   }
 }
