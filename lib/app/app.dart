@@ -53,10 +53,9 @@ class _ConstellationAppState extends State<ConstellationApp> {
   static const String _themePreferenceKey = 'constellation_theme_mode';
 
   ThemeMode _themeMode = ThemeMode.system;
-  final AutomationSettingsService _automationSettingsService =
-      AutomationSettingsService();
-
+  final AutomationSettingsService _automationSettingsService = AutomationSettingsService();
   AutomationSettings _automationSettings = const AutomationSettings();
+  bool _automationSettingsLoaded = false;
 
   @override
   void initState() {
@@ -66,14 +65,15 @@ class _ConstellationAppState extends State<ConstellationApp> {
   }
 
   Future<void> _loadAutomationSettings() async {
-    final settings = await _automationSettingsService.load();
+  final settings = await _automationSettingsService.load();
 
-    if (!mounted) return;
+  if (!mounted) return;
 
-    setState(() {
-      _automationSettings = settings;
-    });
-  }
+  setState(() {
+    _automationSettings = settings;
+    _automationSettingsLoaded = true;
+  });
+}
 
   Future<void> _updateAutomationSettings(AutomationSettings settings) async {
     setState(() {
@@ -127,6 +127,7 @@ class _ConstellationAppState extends State<ConstellationApp> {
           onThemeModeChanged: _updateThemeMode,
           automationSettings: _automationSettings,
           onAutomationSettingsChanged: _updateAutomationSettings,
+          automationSettingsLoaded: _automationSettingsLoaded,
         ),
       },
     );
@@ -143,6 +144,7 @@ class AppShell extends StatefulWidget {
   final ValueChanged<ThemeMode> onThemeModeChanged;
   final AutomationSettings automationSettings;
   final ValueChanged<AutomationSettings> onAutomationSettingsChanged;
+  final bool automationSettingsLoaded;
 
   const AppShell({
     super.key,
@@ -155,6 +157,7 @@ class AppShell extends StatefulWidget {
     required this.onThemeModeChanged,
     required this.automationSettings,
     required this.onAutomationSettingsChanged,
+    required this.automationSettingsLoaded,
   });
 
   @override
@@ -196,7 +199,11 @@ class _AppShellState extends State<AppShell> {
               internetService: widget.internetService,
               latencyService: widget.latencyService,
             ),
-            DevicesPage(onScanCompleted: _handleDeviceScanCompleted),
+            DevicesPage(
+  onScanCompleted: _handleDeviceScanCompleted,
+  autoScanOnLaunch: widget.automationSettings.deviceScanOnLaunch,
+  automationSettingsLoaded: widget.automationSettingsLoaded,
+),
             const NetworkPage(),
             SettingsPage(
               themeMode: widget.themeMode,
@@ -243,8 +250,15 @@ class _AppShellState extends State<AppShell> {
 
 class DevicesPage extends StatefulWidget {
   final ValueChanged<int> onScanCompleted;
+  final bool autoScanOnLaunch;
+  final bool automationSettingsLoaded;
 
-  const DevicesPage({super.key, required this.onScanCompleted});
+  const DevicesPage({
+    super.key,
+    required this.onScanCompleted,
+    this.autoScanOnLaunch = false,
+    this.automationSettingsLoaded = false,
+  });
 
   @override
   State<DevicesPage> createState() => _DevicesPageState();
@@ -269,6 +283,8 @@ class _DevicesPageState extends State<DevicesPage> {
   Map<String, DevicePreference> _preferences = {};
   bool _isScanning = false;
   bool _isLoadingPreferences = true;
+  bool _preferencesLoaded = false;
+bool _launchScanChecked = false;
   bool _favoritesOnly = false;
   String? _error;
   bool _hasScanned = false;
@@ -282,17 +298,48 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   Future<void> _loadPreferences() async {
-    try {
-      final saved = await _preferencesService.loadAll();
-      if (!mounted) return;
-      setState(() {
-        _preferences = saved;
-        _isLoadingPreferences = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _isLoadingPreferences = false);
-    }
+  try {
+    final saved = await _preferencesService.loadAll();
+
+    if (!mounted) return;
+
+    setState(() {
+      _preferences = saved;
+      _isLoadingPreferences = false;
+      _preferencesLoaded = true;
+    });
+
+    _checkLaunchScan();
+  } catch (error) {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingPreferences = false;
+      _preferencesLoaded = true;
+    });
+
+    _checkLaunchScan();
+    debugPrint('Could not load device preferences: $error');
   }
+}
+
+void _checkLaunchScan() {
+  if (_launchScanChecked ||
+      !widget.automationSettingsLoaded ||
+      !_preferencesLoaded) {
+    return;
+  }
+
+  _launchScanChecked = true;
+
+  if (!widget.autoScanOnLaunch) return;
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && !_isScanning) {
+      _scanNetwork();
+    }
+  });
+}
 
   String _preferenceKey(String ip) {
     final mac = _macAddresses[ip]?.trim();
