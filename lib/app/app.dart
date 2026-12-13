@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'router.dart';
 import 'theme.dart';
 
+import '../features/network/data/services/periodic_speed_test_scheduler.dart';
+
 import '../features/devices/presentation/widgets/device_topology_view.dart';
 import '../features/devices/presentation/pages/device_history_page.dart';
 
@@ -57,6 +59,8 @@ class _ConstellationAppState extends State<ConstellationApp> {
       AutomationSettingsService();
   AutomationSettings _automationSettings = const AutomationSettings();
   bool _automationSettingsLoaded = false;
+  final PeriodicSpeedTestScheduler _speedTestScheduler =
+      PeriodicSpeedTestScheduler();
 
   @override
   void initState() {
@@ -67,6 +71,11 @@ class _ConstellationAppState extends State<ConstellationApp> {
 
   Future<void> _loadAutomationSettings() async {
     final settings = await _automationSettingsService.load();
+
+    await _speedTestScheduler.updateSchedule(
+      enabled: settings.periodicSpeedTest,
+      intervalMinutes: settings.speedTestIntervalMinutes,
+    );
 
     if (!mounted) return;
 
@@ -82,6 +91,11 @@ class _ConstellationAppState extends State<ConstellationApp> {
     });
 
     await _automationSettingsService.save(settings);
+
+    await _speedTestScheduler.updateSchedule(
+      enabled: settings.periodicSpeedTest,
+      intervalMinutes: settings.speedTestIntervalMinutes,
+    );
   }
 
   Future<void> _loadThemePreference() async {
