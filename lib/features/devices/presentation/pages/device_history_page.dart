@@ -564,7 +564,7 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
                   const SizedBox(height: 8),
 
                   DropdownButtonFormField<DeviceHistoryEventType?>(
-                    value: _selectedFilter,
+                    initialValue: _selectedFilter,
                     decoration: const InputDecoration(
                       labelText: 'Filter events',
                       border: OutlineInputBorder(),
@@ -595,7 +595,7 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
                   const SizedBox(height: 12),
 
                   DropdownButtonFormField<String>(
-                    value: _dateFilter,
+                    initialValue: _dateFilter,
                     decoration: const InputDecoration(
                       labelText: 'Filter by date',
                       border: OutlineInputBorder(),
