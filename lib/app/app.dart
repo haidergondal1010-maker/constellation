@@ -7,17 +7,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'router.dart';
 import 'theme.dart';
 
+import '../features/devices/data/services/periodic_device_scan_scheduler.dart';
+
+import '../features/devices/data/services/device_scan_service.dart';
+import '../features/network/data/services/periodic_speed_test_scheduler.dart';
+
 import '../features/devices/presentation/widgets/device_topology_view.dart';
 import '../features/devices/presentation/pages/device_history_page.dart';
 
+import '../features/settings/domain/models/automation_settings.dart';
+import '../features/settings/data/services/automation_settings_service.dart';
+
 import '../features/network/domain/models/network_device.dart';
-import '../features/devices/data/services/device_history_service.dart';
-import '../features/devices/data/services/device_history_tracker.dart';
 
 import '../features/dashboard/presentation/dashboard_page.dart';
 
 import '../features/devices/domain/models/device_type.dart';
-import '../features/devices/data/services/device_discovery_service.dart';
 import '../features/devices/data/services/device_preferences_service.dart';
 
 import '../features/monitoring/presentation/pages/live_network_monitor_page.dart';
@@ -50,11 +55,56 @@ class _ConstellationAppState extends State<ConstellationApp> {
   static const String _themePreferenceKey = 'constellation_theme_mode';
 
   ThemeMode _themeMode = ThemeMode.system;
-
+  final AutomationSettingsService _automationSettingsService =
+      AutomationSettingsService();
+  AutomationSettings _automationSettings = const AutomationSettings();
+  bool _automationSettingsLoaded = false;
+  final PeriodicSpeedTestScheduler _speedTestScheduler =
+      PeriodicSpeedTestScheduler();
+  final PeriodicDeviceScanScheduler _deviceScanScheduler =
+      PeriodicDeviceScanScheduler();
   @override
   void initState() {
     super.initState();
     _loadThemePreference();
+    _loadAutomationSettings();
+  }
+
+  Future<void> _loadAutomationSettings() async {
+    final settings = await _automationSettingsService.load();
+
+    await _speedTestScheduler.updateSchedule(
+      enabled: settings.periodicSpeedTest,
+      intervalMinutes: settings.speedTestIntervalMinutes,
+    );
+    await _deviceScanScheduler.updateSchedule(
+      enabled: settings.periodicDeviceScan,
+      intervalMinutes: settings.deviceScanIntervalMinutes,
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      _automationSettings = settings;
+      _automationSettingsLoaded = true;
+    });
+  }
+
+  Future<void> _updateAutomationSettings(AutomationSettings settings) async {
+    setState(() {
+      _automationSettings = settings;
+    });
+
+    await _automationSettingsService.save(settings);
+
+    await _speedTestScheduler.updateSchedule(
+      enabled: settings.periodicSpeedTest,
+      intervalMinutes: settings.speedTestIntervalMinutes,
+    );
+    await _deviceScanScheduler.updateSchedule(
+      enabled: settings.periodicDeviceScan,
+      intervalMinutes: settings.deviceScanIntervalMinutes,
+    );
   }
 
   Future<void> _loadThemePreference() async {
@@ -99,6 +149,9 @@ class _ConstellationAppState extends State<ConstellationApp> {
           latencyService: widget.latencyService,
           themeMode: _themeMode,
           onThemeModeChanged: _updateThemeMode,
+          automationSettings: _automationSettings,
+          onAutomationSettingsChanged: _updateAutomationSettings,
+          automationSettingsLoaded: _automationSettingsLoaded,
         ),
       },
     );
@@ -113,6 +166,9 @@ class AppShell extends StatefulWidget {
   final LatencyService? latencyService;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
+  final AutomationSettings automationSettings;
+  final ValueChanged<AutomationSettings> onAutomationSettingsChanged;
+  final bool automationSettingsLoaded;
 
   const AppShell({
     super.key,
@@ -123,6 +179,9 @@ class AppShell extends StatefulWidget {
     this.latencyService,
     required this.themeMode,
     required this.onThemeModeChanged,
+    required this.automationSettings,
+    required this.onAutomationSettingsChanged,
+    required this.automationSettingsLoaded,
   });
 
   @override
@@ -163,12 +222,21 @@ class _AppShellState extends State<AppShell> {
               connectivityService: widget.connectivityService,
               internetService: widget.internetService,
               latencyService: widget.latencyService,
+              autoSpeedTestOnLaunch:
+                  widget.automationSettings.speedTestOnLaunch,
+              automationSettingsLoaded: widget.automationSettingsLoaded,
             ),
-            DevicesPage(onScanCompleted: _handleDeviceScanCompleted),
+            DevicesPage(
+              onScanCompleted: _handleDeviceScanCompleted,
+              autoScanOnLaunch: widget.automationSettings.deviceScanOnLaunch,
+              automationSettingsLoaded: widget.automationSettingsLoaded,
+            ),
             const NetworkPage(),
             SettingsPage(
               themeMode: widget.themeMode,
               onThemeModeChanged: widget.onThemeModeChanged,
+              automationSettings: widget.automationSettings,
+              onAutomationSettingsChanged: widget.onAutomationSettingsChanged,
             ),
           ],
         ),
@@ -209,22 +277,23 @@ class _AppShellState extends State<AppShell> {
 
 class DevicesPage extends StatefulWidget {
   final ValueChanged<int> onScanCompleted;
+  final bool autoScanOnLaunch;
+  final bool automationSettingsLoaded;
 
-  const DevicesPage({super.key, required this.onScanCompleted});
+  const DevicesPage({
+    super.key,
+    required this.onScanCompleted,
+    this.autoScanOnLaunch = false,
+    this.automationSettingsLoaded = false,
+  });
 
   @override
   State<DevicesPage> createState() => _DevicesPageState();
 }
 
 class _DevicesPageState extends State<DevicesPage> {
-  final DeviceDiscoveryService _discoveryService = DeviceDiscoveryService();
   final DevicePreferencesService _preferencesService =
       DevicePreferencesService();
-  final DeviceHistoryTracker _historyTracker = DeviceHistoryTracker(
-    DeviceHistoryService(),
-  );
-  final NetworkInfoService _networkInfoService = NetworkInfoService();
-
   String? _gatewayIp;
   String? _localIp;
   bool _showTopology = false;
@@ -235,6 +304,8 @@ class _DevicesPageState extends State<DevicesPage> {
   Map<String, DevicePreference> _preferences = {};
   bool _isScanning = false;
   bool _isLoadingPreferences = true;
+  bool _preferencesLoaded = false;
+  bool _launchScanChecked = false;
   bool _favoritesOnly = false;
   String? _error;
   bool _hasScanned = false;
@@ -247,17 +318,58 @@ class _DevicesPageState extends State<DevicesPage> {
     _loadPreferences();
   }
 
+  @override
+  void didUpdateWidget(covariant DevicesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (!oldWidget.automationSettingsLoaded &&
+        widget.automationSettingsLoaded) {
+      _checkLaunchScan();
+    }
+  }
+
   Future<void> _loadPreferences() async {
     try {
       final saved = await _preferencesService.loadAll();
+
       if (!mounted) return;
+
       setState(() {
         _preferences = saved;
         _isLoadingPreferences = false;
+        _preferencesLoaded = true;
       });
-    } catch (_) {
-      if (mounted) setState(() => _isLoadingPreferences = false);
+
+      _checkLaunchScan();
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingPreferences = false;
+        _preferencesLoaded = true;
+      });
+
+      _checkLaunchScan();
+      debugPrint('Could not load device preferences: $error');
     }
+  }
+
+  void _checkLaunchScan() {
+    if (_launchScanChecked ||
+        !widget.automationSettingsLoaded ||
+        !_preferencesLoaded) {
+      return;
+    }
+
+    _launchScanChecked = true;
+
+    if (!widget.autoScanOnLaunch) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isScanning) {
+        _scanNetwork();
+      }
+    });
   }
 
   String _preferenceKey(String ip) {
@@ -327,11 +439,8 @@ class _DevicesPageState extends State<DevicesPage> {
       _total = 254;
     });
 
-    final gatewayIp = await _networkInfoService.getWifiGatewayIP();
-    final localIp = await _networkInfoService.getWifiIP();
-
     try {
-      final devices = await _discoveryService.discoverDevices(
+      final result = await DeviceScanService().scan(
         concurrency: 32,
         onProgress: (completed, total) {
           if (mounted) {
@@ -353,53 +462,16 @@ class _DevicesPageState extends State<DevicesPage> {
         },
       );
 
-      final macAddresses = await _discoveryService.getDiscoveredMacAddresses();
-      final hostnames = await _discoveryService.getDiscoveredHostnames(devices);
-
-      final deviceTypes = await _discoveryService.recognizeDiscoveredDevices(
-        devices,
-        hostnames: hostnames,
-        macAddresses: macAddresses,
-      );
-
-      final historyDevices = devices.map((ip) {
-        return NetworkDevice(
-          id: macAddresses[ip]?.toUpperCase() ?? ip,
-          ipAddress: ip,
-          macAddress: macAddresses[ip],
-          hostname: hostnames[ip],
-          discoveredAt: DateTime.now(),
-        );
-      }).toList();
-
-      try {
-        await _historyTracker.processScan(
-          devices: historyDevices,
-          deviceTypes: {
-            for (final entry in deviceTypes.entries)
-              entry.key: entry.value.type,
-          },
-          scanCompleted: true,
-        );
-      } catch (historyError) {
-        debugPrint('Device history update failed: $historyError');
-      }
-
-      if (!mounted) return;
-
-      final migratedPreferences = await _preferencesService
-          .migrateToMacAddresses(macAddresses);
-
       if (!mounted) return;
 
       setState(() {
-        _devices = {..._devices, ...devices}.toList()..sort();
-        _macAddresses = macAddresses;
-        _hostnames = hostnames;
-        _deviceTypes = deviceTypes;
-        _preferences = migratedPreferences;
-        _gatewayIp = gatewayIp;
-        _localIp = localIp;
+        _devices = result.devices;
+        _macAddresses = result.macAddresses;
+        _hostnames = result.hostnames;
+        _deviceTypes = result.deviceTypes;
+        _preferences = result.preferences;
+        _gatewayIp = result.gatewayIp;
+        _localIp = result.localIp;
         _completed = _total;
       });
 
@@ -802,20 +874,50 @@ class NetworkPage extends StatelessWidget {
 class SettingsPage extends StatelessWidget {
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
+  final AutomationSettings automationSettings;
+  final ValueChanged<AutomationSettings> onAutomationSettingsChanged;
 
   const SettingsPage({
     super.key,
     required this.themeMode,
     required this.onThemeModeChanged,
+    required this.automationSettings,
+    required this.onAutomationSettingsChanged,
   });
+
+  Widget _intervalTile({
+    required String title,
+    required int value,
+    required List<int> options,
+    required ValueChanged<int> onChanged,
+  }) {
+    return ListTile(
+      title: Text(title),
+      trailing: DropdownButton<int>(
+        value: value,
+        isDense: true,
+        items: options.map((minutes) {
+          final label = minutes < 60 ? '$minutes min' : '${minutes ~/ 60} hr';
+
+          return DropdownMenuItem(value: minutes, child: Text(label));
+        }).toList(),
+        onChanged: (newValue) {
+          if (newValue != null) onChanged(newValue);
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final settings = automationSettings;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // Appearance
           Text('Appearance', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
           Card(
@@ -879,6 +981,150 @@ class SettingsPage extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // Automatic speed tests
+          Text(
+            'Automatic Speed Tests',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: const Text('Run test on app launch'),
+                  subtitle: const Text(
+                    'Automatically test internet speed when the app opens.',
+                  ),
+                  value: settings.speedTestOnLaunch,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(speedTestOnLaunch: value),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: const Text('Periodic speed tests'),
+                  subtitle: const Text(
+                    'Automatically repeat speed tests at regular intervals.',
+                  ),
+                  value: settings.periodicSpeedTest,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(periodicSpeedTest: value),
+                    );
+                  },
+                ),
+                if (settings.periodicSpeedTest)
+                  _intervalTile(
+                    title: 'Test interval',
+                    value: settings.speedTestIntervalMinutes,
+                    options: const [15, 30, 60, 120, 240],
+                    onChanged: (value) {
+                      onAutomationSettingsChanged(
+                        settings.copyWith(speedTestIntervalMinutes: value),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // Automatic device discovery
+          Text(
+            'Automatic Device Discovery',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: const Text('Scan on app launch'),
+                  subtitle: const Text(
+                    'Discover devices when Constellation opens.',
+                  ),
+                  value: settings.deviceScanOnLaunch,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(deviceScanOnLaunch: value),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: const Text('Periodic device scans'),
+                  subtitle: const Text(
+                    'Automatically refresh the discovered device list.',
+                  ),
+                  value: settings.periodicDeviceScan,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(periodicDeviceScan: value),
+                    );
+                  },
+                ),
+                if (settings.periodicDeviceScan)
+                  _intervalTile(
+                    title: 'Scan interval',
+                    value: settings.deviceScanIntervalMinutes,
+                    options: const [15, 30, 60, 120],
+                    onChanged: (value) {
+                      onAutomationSettingsChanged(
+                        settings.copyWith(deviceScanIntervalMinutes: value),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // Background monitoring
+          Text(
+            'Background Monitoring',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: const Text('Background traffic monitoring'),
+                  subtitle: const Text(
+                    'Continue monitoring this phone’s network traffic '
+                    'when Constellation is closed.',
+                  ),
+                  value: settings.backgroundTrafficMonitoring,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(backgroundTrafficMonitoring: value),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: const Text('Notification quick actions'),
+                  subtitle: const Text(
+                    'Show Scan Devices and Speed Test actions '
+                    'in the notification panel.',
+                  ),
+                  value: settings.persistentNotification,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(persistentNotification: value),
+                    );
+                  },
+                ),
+              ],
             ),
           ),
         ],
