@@ -296,12 +296,12 @@ class _DashboardPageState extends State<DashboardPage>
 
       debugPrint('Speed test saved successfully at $completedAt');
     } catch (e) {
-      debugPrint('Speed test failed: $e');
-
       if (!mounted) return;
 
       setState(() {
-        _speedTestError = 'Speed test failed: $e';
+        _speedTestError = e is SpeedTestAlreadyRunningException
+            ? 'Another speed test is already running. Please wait.'
+            : 'Speed test failed: $e';
       });
     } finally {
       if (mounted) {

@@ -97,6 +97,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
+  constellation_native:
+    dependency: "direct main"
+    description:
+      path: "packages/constellation_native"
+      relative: true
+    source: path
+    version: "1.0.0"
   crypto:
     dependency: transitive
     description:

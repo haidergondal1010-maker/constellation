@@ -1,0 +1,107 @@
+
+package dev.haidergondal1010maker.constellation_native
+
+import android.net.TrafficStats
+import android.util.Log
+import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.plugin.common.MethodChannel
+
+class ConstellationNativePlugin : FlutterPlugin {
+
+    private lateinit var channel: MethodChannel
+
+    override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        channel = MethodChannel(
+            binding.binaryMessenger,
+            "constellation/traffic_stats"
+        )
+
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getTotalBytes" -> {
+                    result.success(
+                        mapOf(
+                            "rxBytes" to TrafficStats.getTotalRxBytes(),
+                            "txBytes" to TrafficStats.getTotalTxBytes()
+                        )
+                    )
+                }
+
+                "getNeighborMacs" -> {
+                    result.success(getNeighborMacs())
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        channel.setMethodCallHandler(null)
+    }
+
+    private fun getNeighborMacs(): Map<String, String> {
+        val devices = mutableMapOf<String, String>()
+
+        try {
+            val process = Runtime.getRuntime().exec(
+                arrayOf("ip", "neigh", "show")
+            )
+
+            val output = process.inputStream
+                .bufferedReader()
+                .use { it.readText() }
+
+            val errorOutput = process.errorStream
+                .bufferedReader()
+                .use { it.readText() }
+
+            val exitCode = process.waitFor()
+
+            if (exitCode != 0) {
+                Log.e("ConstellationARP", "ip neigh failed: $errorOutput")
+                return devices
+            }
+
+            val macRegex = Regex(
+                "^(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$"
+            )
+
+            output.lines().forEach { line ->
+                val columns = line.trim().split(Regex("\\s+"))
+
+                if (columns.size < 5) return@forEach
+
+                val ipAddress = columns[0]
+                val macIndex = columns.indexOf("lladdr")
+
+                if (macIndex == -1) return@forEach
+
+                val macAddress = columns.getOrNull(macIndex + 1)
+                    ?: return@forEach
+
+                val state = columns.last()
+
+                val validState = state == "REACHABLE" ||
+                    state == "STALE" ||
+                    state == "DELAY" ||
+                    state == "PROBE"
+
+                val isIPv4 = ipAddress.count { it == '.' } == 3
+
+                if (
+                    isIPv4 &&
+                    validState &&
+                    macRegex.matches(macAddress) &&
+                    macAddress != "00:00:00:00:00:00"
+                ) {
+                    devices[ipAddress] = macAddress.uppercase()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("ConstellationARP", "MAC discovery failed", e)
+        }
+
+        return devices
+    }
+}
