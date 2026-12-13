@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'router.dart';
 import 'theme.dart';
 
+import '../features/devices/data/services/device_scan_service.dart';
 import '../features/network/data/services/periodic_speed_test_scheduler.dart';
 
 import '../features/devices/presentation/widgets/device_topology_view.dart';
@@ -427,104 +428,64 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   Future<void> _scanNetwork() async {
+  setState(() {
+    _isScanning = true;
+    _error = null;
+    _hasScanned = true;
+    _devices = [];
+    _completed = 0;
+    _total = 254;
+  });
+
+  try {
+    final result = await DeviceScanService().scan(
+      concurrency: 32,
+      onProgress: (completed, total) {
+        if (mounted) {
+          setState(() {
+            _completed = completed;
+            _total = total;
+          });
+        }
+      },
+      onDevice: (ip) {
+        if (mounted) {
+          setState(() {
+            if (!_devices.contains(ip)) {
+              _devices.add(ip);
+              _devices.sort();
+            }
+          });
+        }
+      },
+    );
+
+    if (!mounted) return;
+
     setState(() {
-      _isScanning = true;
-      _error = null;
-      _hasScanned = true;
-      _devices = [];
-      _completed = 0;
-      _total = 254;
+      _devices = result.devices;
+      _macAddresses = result.macAddresses;
+      _hostnames = result.hostnames;
+      _deviceTypes = result.deviceTypes;
+      _preferences = result.preferences;
+      _gatewayIp = result.gatewayIp;
+      _localIp = result.localIp;
+      _completed = _total;
     });
 
-    final gatewayIp = await _networkInfoService.getWifiGatewayIP();
-    final localIp = await _networkInfoService.getWifiIP();
-
-    try {
-      final devices = await _discoveryService.discoverDevices(
-        concurrency: 32,
-        onProgress: (completed, total) {
-          if (mounted) {
-            setState(() {
-              _completed = completed;
-              _total = total;
-            });
-          }
-        },
-        onDevice: (ip) {
-          if (mounted) {
-            setState(() {
-              if (!_devices.contains(ip)) {
-                _devices.add(ip);
-                _devices.sort();
-              }
-            });
-          }
-        },
-      );
-
-      final macAddresses = await _discoveryService.getDiscoveredMacAddresses();
-      final hostnames = await _discoveryService.getDiscoveredHostnames(devices);
-
-      final deviceTypes = await _discoveryService.recognizeDiscoveredDevices(
-        devices,
-        hostnames: hostnames,
-        macAddresses: macAddresses,
-      );
-
-      final historyDevices = devices.map((ip) {
-        return NetworkDevice(
-          id: macAddresses[ip]?.toUpperCase() ?? ip,
-          ipAddress: ip,
-          macAddress: macAddresses[ip],
-          hostname: hostnames[ip],
-          discoveredAt: DateTime.now(),
-        );
-      }).toList();
-
-      try {
-        await _historyTracker.processScan(
-          devices: historyDevices,
-          deviceTypes: {
-            for (final entry in deviceTypes.entries)
-              entry.key: entry.value.type,
-          },
-          scanCompleted: true,
-        );
-      } catch (historyError) {
-        debugPrint('Device history update failed: $historyError');
-      }
-
-      if (!mounted) return;
-
-      final migratedPreferences = await _preferencesService
-          .migrateToMacAddresses(macAddresses);
-
-      if (!mounted) return;
-
+    widget.onScanCompleted(_devices.length);
+  } catch (error) {
+    if (mounted) {
       setState(() {
-        _devices = {..._devices, ...devices}.toList()..sort();
-        _macAddresses = macAddresses;
-        _hostnames = hostnames;
-        _deviceTypes = deviceTypes;
-        _preferences = migratedPreferences;
-        _gatewayIp = gatewayIp;
-        _localIp = localIp;
-        _completed = _total;
+        _error = error.toString().replaceFirst('Exception: ', '');
       });
-
-      widget.onScanCompleted(_devices.length);
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.toString().replaceFirst('Exception: ', '');
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isScanning = false);
-      }
+    }
+  } finally {
+    if (mounted) {
+      setState(() => _isScanning = false);
     }
   }
+}
 
   IconData _deviceTypeIcon(DeviceType type) {
     switch (type) {
