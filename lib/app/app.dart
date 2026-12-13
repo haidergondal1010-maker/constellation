@@ -53,7 +53,8 @@ class _ConstellationAppState extends State<ConstellationApp> {
   static const String _themePreferenceKey = 'constellation_theme_mode';
 
   ThemeMode _themeMode = ThemeMode.system;
-  final AutomationSettingsService _automationSettingsService = AutomationSettingsService();
+  final AutomationSettingsService _automationSettingsService =
+      AutomationSettingsService();
   AutomationSettings _automationSettings = const AutomationSettings();
   bool _automationSettingsLoaded = false;
 
@@ -65,15 +66,15 @@ class _ConstellationAppState extends State<ConstellationApp> {
   }
 
   Future<void> _loadAutomationSettings() async {
-  final settings = await _automationSettingsService.load();
+    final settings = await _automationSettingsService.load();
 
-  if (!mounted) return;
+    if (!mounted) return;
 
-  setState(() {
-    _automationSettings = settings;
-    _automationSettingsLoaded = true;
-  });
-}
+    setState(() {
+      _automationSettings = settings;
+      _automationSettingsLoaded = true;
+    });
+  }
 
   Future<void> _updateAutomationSettings(AutomationSettings settings) async {
     setState(() {
@@ -200,10 +201,10 @@ class _AppShellState extends State<AppShell> {
               latencyService: widget.latencyService,
             ),
             DevicesPage(
-  onScanCompleted: _handleDeviceScanCompleted,
-  autoScanOnLaunch: widget.automationSettings.deviceScanOnLaunch,
-  automationSettingsLoaded: widget.automationSettingsLoaded,
-),
+              onScanCompleted: _handleDeviceScanCompleted,
+              autoScanOnLaunch: widget.automationSettings.deviceScanOnLaunch,
+              automationSettingsLoaded: widget.automationSettingsLoaded,
+            ),
             const NetworkPage(),
             SettingsPage(
               themeMode: widget.themeMode,
@@ -284,7 +285,7 @@ class _DevicesPageState extends State<DevicesPage> {
   bool _isScanning = false;
   bool _isLoadingPreferences = true;
   bool _preferencesLoaded = false;
-bool _launchScanChecked = false;
+  bool _launchScanChecked = false;
   bool _favoritesOnly = false;
   String? _error;
   bool _hasScanned = false;
@@ -297,49 +298,59 @@ bool _launchScanChecked = false;
     _loadPreferences();
   }
 
-  Future<void> _loadPreferences() async {
-  try {
-    final saved = await _preferencesService.loadAll();
+  @override
+  void didUpdateWidget(covariant DevicesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
 
-    if (!mounted) return;
-
-    setState(() {
-      _preferences = saved;
-      _isLoadingPreferences = false;
-      _preferencesLoaded = true;
-    });
-
-    _checkLaunchScan();
-  } catch (error) {
-    if (!mounted) return;
-
-    setState(() {
-      _isLoadingPreferences = false;
-      _preferencesLoaded = true;
-    });
-
-    _checkLaunchScan();
-    debugPrint('Could not load device preferences: $error');
-  }
-}
-
-void _checkLaunchScan() {
-  if (_launchScanChecked ||
-      !widget.automationSettingsLoaded ||
-      !_preferencesLoaded) {
-    return;
-  }
-
-  _launchScanChecked = true;
-
-  if (!widget.autoScanOnLaunch) return;
-
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted && !_isScanning) {
-      _scanNetwork();
+    if (!oldWidget.automationSettingsLoaded &&
+        widget.automationSettingsLoaded) {
+      _checkLaunchScan();
     }
-  });
-}
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      final saved = await _preferencesService.loadAll();
+
+      if (!mounted) return;
+
+      setState(() {
+        _preferences = saved;
+        _isLoadingPreferences = false;
+        _preferencesLoaded = true;
+      });
+
+      _checkLaunchScan();
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingPreferences = false;
+        _preferencesLoaded = true;
+      });
+
+      _checkLaunchScan();
+      debugPrint('Could not load device preferences: $error');
+    }
+  }
+
+  void _checkLaunchScan() {
+    if (_launchScanChecked ||
+        !widget.automationSettingsLoaded ||
+        !_preferencesLoaded) {
+      return;
+    }
+
+    _launchScanChecked = true;
+
+    if (!widget.autoScanOnLaunch) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isScanning) {
+        _scanNetwork();
+      }
+    });
+  }
 
   String _preferenceKey(String ip) {
     final mac = _macAddresses[ip]?.trim();
