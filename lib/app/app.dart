@@ -199,6 +199,9 @@ class _AppShellState extends State<AppShell> {
               connectivityService: widget.connectivityService,
               internetService: widget.internetService,
               latencyService: widget.latencyService,
+              autoSpeedTestOnLaunch:
+                  widget.automationSettings.speedTestOnLaunch,
+              automationSettingsLoaded: widget.automationSettingsLoaded,
             ),
             DevicesPage(
               onScanCompleted: _handleDeviceScanCompleted,

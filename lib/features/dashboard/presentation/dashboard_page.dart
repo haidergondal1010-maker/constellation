@@ -23,10 +23,14 @@ class DashboardPage extends StatefulWidget {
   final ConnectivityService connectivityService;
   final InternetService internetService;
   final LatencyService latencyService;
+  final bool autoSpeedTestOnLaunch;
+  final bool automationSettingsLoaded;
 
   DashboardPage({
     super.key,
     this.discoveredDevicesCount,
+    this.autoSpeedTestOnLaunch = false,
+    this.automationSettingsLoaded = false,
     LocationPermissionRequester? locationPermissionRequester,
     NetworkInfoService? networkService,
     ConnectivityService? connectivityService,
@@ -58,6 +62,8 @@ class _DashboardPageState extends State<DashboardPage> {
   int? _latencyMs;
   bool? _internetAvailable;
   bool? _networkAvailable;
+  bool _launchSpeedTestChecked = false;
+  bool _hasStartedLaunchSpeedTest = false;
 
   String? _wifiName;
   String? _localIp;
@@ -79,6 +85,35 @@ class _DashboardPageState extends State<DashboardPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _refreshNetworkInfo();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (!oldWidget.automationSettingsLoaded &&
+        widget.automationSettingsLoaded) {
+      _checkLaunchSpeedTest();
+    }
+  }
+
+  void _checkLaunchSpeedTest() {
+    if (_launchSpeedTestChecked ||
+        !widget.automationSettingsLoaded ||
+        !_hasCompletedInitialLoad) {
+      return;
+    }
+
+    _launchSpeedTestChecked = true;
+
+    if (!widget.autoSpeedTestOnLaunch) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isTestingSpeed && !_hasStartedLaunchSpeedTest) {
+        _hasStartedLaunchSpeedTest = true;
+        _runSpeedTest();
       }
     });
   }
@@ -136,6 +171,8 @@ class _DashboardPageState extends State<DashboardPage> {
           _isLoading = false;
           _hasCompletedInitialLoad = true;
         });
+
+        _checkLaunchSpeedTest();
       }
     }
   }
