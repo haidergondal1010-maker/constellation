@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'router.dart';
 import 'theme.dart';
 
+import '../features/devices/data/services/periodic_device_scan_scheduler.dart';
+
 import '../features/devices/data/services/device_scan_service.dart';
 import '../features/network/data/services/periodic_speed_test_scheduler.dart';
 
@@ -17,13 +19,10 @@ import '../features/settings/domain/models/automation_settings.dart';
 import '../features/settings/data/services/automation_settings_service.dart';
 
 import '../features/network/domain/models/network_device.dart';
-import '../features/devices/data/services/device_history_service.dart';
-import '../features/devices/data/services/device_history_tracker.dart';
 
 import '../features/dashboard/presentation/dashboard_page.dart';
 
 import '../features/devices/domain/models/device_type.dart';
-import '../features/devices/data/services/device_discovery_service.dart';
 import '../features/devices/data/services/device_preferences_service.dart';
 
 import '../features/monitoring/presentation/pages/live_network_monitor_page.dart';
@@ -62,7 +61,8 @@ class _ConstellationAppState extends State<ConstellationApp> {
   bool _automationSettingsLoaded = false;
   final PeriodicSpeedTestScheduler _speedTestScheduler =
       PeriodicSpeedTestScheduler();
-
+  final PeriodicDeviceScanScheduler _deviceScanScheduler =
+      PeriodicDeviceScanScheduler();
   @override
   void initState() {
     super.initState();
@@ -76,6 +76,10 @@ class _ConstellationAppState extends State<ConstellationApp> {
     await _speedTestScheduler.updateSchedule(
       enabled: settings.periodicSpeedTest,
       intervalMinutes: settings.speedTestIntervalMinutes,
+    );
+    await _deviceScanScheduler.updateSchedule(
+      enabled: settings.periodicDeviceScan,
+      intervalMinutes: settings.deviceScanIntervalMinutes,
     );
 
     if (!mounted) return;
@@ -96,6 +100,10 @@ class _ConstellationAppState extends State<ConstellationApp> {
     await _speedTestScheduler.updateSchedule(
       enabled: settings.periodicSpeedTest,
       intervalMinutes: settings.speedTestIntervalMinutes,
+    );
+    await _deviceScanScheduler.updateSchedule(
+      enabled: settings.periodicDeviceScan,
+      intervalMinutes: settings.deviceScanIntervalMinutes,
     );
   }
 
@@ -284,14 +292,8 @@ class DevicesPage extends StatefulWidget {
 }
 
 class _DevicesPageState extends State<DevicesPage> {
-  final DeviceDiscoveryService _discoveryService = DeviceDiscoveryService();
   final DevicePreferencesService _preferencesService =
       DevicePreferencesService();
-  final DeviceHistoryTracker _historyTracker = DeviceHistoryTracker(
-    DeviceHistoryService(),
-  );
-  final NetworkInfoService _networkInfoService = NetworkInfoService();
-
   String? _gatewayIp;
   String? _localIp;
   bool _showTopology = false;
@@ -428,64 +430,64 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   Future<void> _scanNetwork() async {
-  setState(() {
-    _isScanning = true;
-    _error = null;
-    _hasScanned = true;
-    _devices = [];
-    _completed = 0;
-    _total = 254;
-  });
-
-  try {
-    final result = await DeviceScanService().scan(
-      concurrency: 32,
-      onProgress: (completed, total) {
-        if (mounted) {
-          setState(() {
-            _completed = completed;
-            _total = total;
-          });
-        }
-      },
-      onDevice: (ip) {
-        if (mounted) {
-          setState(() {
-            if (!_devices.contains(ip)) {
-              _devices.add(ip);
-              _devices.sort();
-            }
-          });
-        }
-      },
-    );
-
-    if (!mounted) return;
-
     setState(() {
-      _devices = result.devices;
-      _macAddresses = result.macAddresses;
-      _hostnames = result.hostnames;
-      _deviceTypes = result.deviceTypes;
-      _preferences = result.preferences;
-      _gatewayIp = result.gatewayIp;
-      _localIp = result.localIp;
-      _completed = _total;
+      _isScanning = true;
+      _error = null;
+      _hasScanned = true;
+      _devices = [];
+      _completed = 0;
+      _total = 254;
     });
 
-    widget.onScanCompleted(_devices.length);
-  } catch (error) {
-    if (mounted) {
+    try {
+      final result = await DeviceScanService().scan(
+        concurrency: 32,
+        onProgress: (completed, total) {
+          if (mounted) {
+            setState(() {
+              _completed = completed;
+              _total = total;
+            });
+          }
+        },
+        onDevice: (ip) {
+          if (mounted) {
+            setState(() {
+              if (!_devices.contains(ip)) {
+                _devices.add(ip);
+                _devices.sort();
+              }
+            });
+          }
+        },
+      );
+
+      if (!mounted) return;
+
       setState(() {
-        _error = error.toString().replaceFirst('Exception: ', '');
+        _devices = result.devices;
+        _macAddresses = result.macAddresses;
+        _hostnames = result.hostnames;
+        _deviceTypes = result.deviceTypes;
+        _preferences = result.preferences;
+        _gatewayIp = result.gatewayIp;
+        _localIp = result.localIp;
+        _completed = _total;
       });
-    }
-  } finally {
-    if (mounted) {
-      setState(() => _isScanning = false);
+
+      widget.onScanCompleted(_devices.length);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isScanning = false);
+      }
     }
   }
-}
 
   IconData _deviceTypeIcon(DeviceType type) {
     switch (type) {

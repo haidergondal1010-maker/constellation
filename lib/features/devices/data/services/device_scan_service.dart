@@ -1,4 +1,3 @@
-
 import '../../../network/data/services/network_info_service.dart';
 import '../../../network/domain/models/network_device.dart';
 import '../../domain/models/device_type.dart';
@@ -42,8 +41,7 @@ class DeviceScanService {
        _networkInfoService = networkInfoService ?? NetworkInfoService(),
        _historyTracker =
            historyTracker ?? DeviceHistoryTracker(DeviceHistoryService()),
-       _preferencesService =
-           preferencesService ?? DevicePreferencesService();
+       _preferencesService = preferencesService ?? DevicePreferencesService();
 
   Future<DeviceScanResult> scan({
     int concurrency = 32,
@@ -59,14 +57,11 @@ class DeviceScanService {
       onDevice: onDevice,
     );
 
-    final macAddresses =
-        await _discoveryService.getDiscoveredMacAddresses();
+    final macAddresses = await _discoveryService.getDiscoveredMacAddresses();
 
-    final hostnames =
-        await _discoveryService.getDiscoveredHostnames(devices);
+    final hostnames = await _discoveryService.getDiscoveredHostnames(devices);
 
-    final deviceTypes =
-        await _discoveryService.recognizeDiscoveredDevices(
+    final deviceTypes = await _discoveryService.recognizeDiscoveredDevices(
       devices,
       hostnames: hostnames,
       macAddresses: macAddresses,
@@ -85,14 +80,14 @@ class DeviceScanService {
     await _historyTracker.processScan(
       devices: historyDevices,
       deviceTypes: {
-        for (final entry in deviceTypes.entries)
-          entry.key: entry.value.type,
+        for (final entry in deviceTypes.entries) entry.key: entry.value.type,
       },
       scanCompleted: true,
     );
 
-    final preferences =
-        await _preferencesService.migrateToMacAddresses(macAddresses);
+    final preferences = await _preferencesService.migrateToMacAddresses(
+      macAddresses,
+    );
 
     return DeviceScanResult(
       devices: devices,

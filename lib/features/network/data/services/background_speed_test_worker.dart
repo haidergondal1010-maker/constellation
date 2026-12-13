@@ -1,6 +1,8 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
+import '../../../devices/data/services/background_device_scan_worker.dart';
+
 import 'dart:ui' show DartPluginRegistrant;
 
 import 'speed_test_service.dart';
@@ -11,6 +13,10 @@ const String periodicSpeedTestTask = 'constellation_periodic_speed_test';
 void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     DartPluginRegistrant.ensureInitialized();
+    if (task == periodicDeviceScanTask) {
+      return runBackgroundDeviceScan();
+    }
+
     if (task != periodicSpeedTestTask) {
       return true;
     }
