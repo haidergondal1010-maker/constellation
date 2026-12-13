@@ -1,4 +1,3 @@
-
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/models/automation_settings.dart';
@@ -39,17 +38,11 @@ class AutomationSettingsService {
 
     await prefs.setBool(_speedTestOnLaunch, settings.speedTestOnLaunch);
     await prefs.setBool(_periodicSpeedTest, settings.periodicSpeedTest);
-    await prefs.setInt(
-      _speedTestInterval,
-      settings.speedTestIntervalMinutes,
-    );
+    await prefs.setInt(_speedTestInterval, settings.speedTestIntervalMinutes);
 
     await prefs.setBool(_deviceScanOnLaunch, settings.deviceScanOnLaunch);
     await prefs.setBool(_periodicDeviceScan, settings.periodicDeviceScan);
-    await prefs.setInt(
-      _deviceScanInterval,
-      settings.deviceScanIntervalMinutes,
-    );
+    await prefs.setInt(_deviceScanInterval, settings.deviceScanIntervalMinutes);
 
     await prefs.setBool(
       _backgroundTrafficMonitoring,

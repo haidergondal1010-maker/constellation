@@ -54,36 +54,34 @@ class _ConstellationAppState extends State<ConstellationApp> {
 
   ThemeMode _themeMode = ThemeMode.system;
   final AutomationSettingsService _automationSettingsService =
-    AutomationSettingsService();
+      AutomationSettingsService();
 
-AutomationSettings _automationSettings = const AutomationSettings();
+  AutomationSettings _automationSettings = const AutomationSettings();
 
   @override
-void initState() {
-  super.initState();
-  _loadThemePreference();
-  _loadAutomationSettings();
-}
+  void initState() {
+    super.initState();
+    _loadThemePreference();
+    _loadAutomationSettings();
+  }
 
-Future<void> _loadAutomationSettings() async {
-  final settings = await _automationSettingsService.load();
+  Future<void> _loadAutomationSettings() async {
+    final settings = await _automationSettingsService.load();
 
-  if (!mounted) return;
+    if (!mounted) return;
 
-  setState(() {
-    _automationSettings = settings;
-  });
-}
+    setState(() {
+      _automationSettings = settings;
+    });
+  }
 
-Future<void> _updateAutomationSettings(
-  AutomationSettings settings,
-) async {
-  setState(() {
-    _automationSettings = settings;
-  });
+  Future<void> _updateAutomationSettings(AutomationSettings settings) async {
+    setState(() {
+      _automationSettings = settings;
+    });
 
-  await _automationSettingsService.save(settings);
-}
+    await _automationSettingsService.save(settings);
+  }
 
   Future<void> _loadThemePreference() async {
     final prefs = await SharedPreferences.getInstance();
@@ -128,7 +126,7 @@ Future<void> _updateAutomationSettings(
           themeMode: _themeMode,
           onThemeModeChanged: _updateThemeMode,
           automationSettings: _automationSettings,
-onAutomationSettingsChanged: _updateAutomationSettings,
+          onAutomationSettingsChanged: _updateAutomationSettings,
         ),
       },
     );
@@ -144,7 +142,7 @@ class AppShell extends StatefulWidget {
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
   final AutomationSettings automationSettings;
-final ValueChanged<AutomationSettings> onAutomationSettingsChanged;
+  final ValueChanged<AutomationSettings> onAutomationSettingsChanged;
 
   const AppShell({
     super.key,
@@ -156,7 +154,7 @@ final ValueChanged<AutomationSettings> onAutomationSettingsChanged;
     required this.themeMode,
     required this.onThemeModeChanged,
     required this.automationSettings,
-required this.onAutomationSettingsChanged,
+    required this.onAutomationSettingsChanged,
   });
 
   @override
@@ -201,11 +199,11 @@ class _AppShellState extends State<AppShell> {
             DevicesPage(onScanCompleted: _handleDeviceScanCompleted),
             const NetworkPage(),
             SettingsPage(
-  themeMode: widget.themeMode,
-  onThemeModeChanged: widget.onThemeModeChanged,
-  automationSettings: widget.automationSettings,
-  onAutomationSettingsChanged: widget.onAutomationSettingsChanged,
-),
+              themeMode: widget.themeMode,
+              onThemeModeChanged: widget.onThemeModeChanged,
+              automationSettings: widget.automationSettings,
+              onAutomationSettingsChanged: widget.onAutomationSettingsChanged,
+            ),
           ],
         ),
       ),
@@ -835,7 +833,6 @@ class NetworkPage extends StatelessWidget {
   }
 }
 
-
 class SettingsPage extends StatelessWidget {
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
@@ -862,14 +859,9 @@ class SettingsPage extends StatelessWidget {
         value: value,
         isDense: true,
         items: options.map((minutes) {
-          final label = minutes < 60
-              ? '$minutes min'
-              : '${minutes ~/ 60} hr';
+          final label = minutes < 60 ? '$minutes min' : '${minutes ~/ 60} hr';
 
-          return DropdownMenuItem(
-            value: minutes,
-            child: Text(label),
-          );
+          return DropdownMenuItem(value: minutes, child: Text(label));
         }).toList(),
         onChanged: (newValue) {
           if (newValue != null) onChanged(newValue);
@@ -888,10 +880,7 @@ class SettingsPage extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           // Appearance
-          Text(
-            'Appearance',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          Text('Appearance', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
           Card(
             child: Padding(
@@ -901,10 +890,7 @@ class SettingsPage extends StatelessWidget {
                 children: [
                   const Text(
                     'Theme',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
-                    ),
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -1003,9 +989,7 @@ class SettingsPage extends StatelessWidget {
                     options: const [15, 30, 60, 120, 240],
                     onChanged: (value) {
                       onAutomationSettingsChanged(
-                        settings.copyWith(
-                          speedTestIntervalMinutes: value,
-                        ),
+                        settings.copyWith(speedTestIntervalMinutes: value),
                       );
                     },
                   ),
@@ -1056,9 +1040,7 @@ class SettingsPage extends StatelessWidget {
                     options: const [15, 30, 60, 120],
                     onChanged: (value) {
                       onAutomationSettingsChanged(
-                        settings.copyWith(
-                          deviceScanIntervalMinutes: value,
-                        ),
+                        settings.copyWith(deviceScanIntervalMinutes: value),
                       );
                     },
                   ),
@@ -1086,9 +1068,7 @@ class SettingsPage extends StatelessWidget {
                   value: settings.backgroundTrafficMonitoring,
                   onChanged: (value) {
                     onAutomationSettingsChanged(
-                      settings.copyWith(
-                        backgroundTrafficMonitoring: value,
-                      ),
+                      settings.copyWith(backgroundTrafficMonitoring: value),
                     );
                   },
                 ),
@@ -1114,4 +1094,3 @@ class SettingsPage extends StatelessWidget {
     );
   }
 }
-

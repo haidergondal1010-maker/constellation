@@ -1,4 +1,3 @@
-
 class AutomationSettings {
   final bool speedTestOnLaunch;
   final bool periodicSpeedTest;
