@@ -196,9 +196,6 @@ class _DashboardPageState extends State<DashboardPage>
 
       final internetAvailable = await _internetService.isInternetAvailable();
 
-      final latencyResult = await _latencyService.measureLatency();
-      final latency = latencyResult.latencyMs;
-
       final results = await Future.wait([
         _networkService.getWifiName(),
         _networkService.getWifiIP(),
@@ -213,7 +210,6 @@ class _DashboardPageState extends State<DashboardPage>
         _gatewayIp = results[2];
         _networkAvailable = networkAvailable;
         _internetAvailable = internetAvailable;
-        _latencyMs = latency;
       });
     } catch (_) {
       if (!mounted) return;
@@ -273,7 +269,7 @@ class _DashboardPageState extends State<DashboardPage>
           });
         },
       );
-
+      final latencyResult = await _latencyService.measureLatency();
       final completedAt = DateTime.now();
       final prefs = await SharedPreferences.getInstance();
 
@@ -291,6 +287,7 @@ class _DashboardPageState extends State<DashboardPage>
       setState(() {
         _downloadMbps = result.downloadMbps;
         _uploadMbps = result.uploadMbps;
+        _latencyMs = latencyResult.latencyMs;
         _lastSpeedTestTime = completedAt;
       });
 
