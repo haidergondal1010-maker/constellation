@@ -5,6 +5,7 @@ import 'device_discovery_service.dart';
 import 'device_history_tracker.dart';
 import 'device_preferences_service.dart';
 import 'device_history_service.dart';
+import 'device_scan_snapshot_service.dart';
 
 class DeviceScanResult {
   final List<String> devices;
@@ -31,16 +32,19 @@ class DeviceScanService {
   final NetworkInfoService _networkInfoService;
   final DeviceHistoryTracker _historyTracker;
   final DevicePreferencesService _preferencesService;
+  final DeviceScanSnapshotService _snapshotService;
 
   DeviceScanService({
     DeviceDiscoveryService? discoveryService,
     NetworkInfoService? networkInfoService,
     DeviceHistoryTracker? historyTracker,
     DevicePreferencesService? preferencesService,
+    DeviceScanSnapshotService? snapshotService,
   }) : _discoveryService = discoveryService ?? DeviceDiscoveryService(),
        _networkInfoService = networkInfoService ?? NetworkInfoService(),
        _historyTracker =
            historyTracker ?? DeviceHistoryTracker(DeviceHistoryService()),
+       _snapshotService = snapshotService ?? DeviceScanSnapshotService(),
        _preferencesService = preferencesService ?? DevicePreferencesService();
 
   Future<DeviceScanResult> scan({
@@ -89,7 +93,7 @@ class DeviceScanService {
       macAddresses,
     );
 
-    return DeviceScanResult(
+    final result = DeviceScanResult(
       devices: devices,
       macAddresses: macAddresses,
       hostnames: hostnames,
@@ -98,5 +102,9 @@ class DeviceScanService {
       gatewayIp: gatewayIp,
       localIp: localIp,
     );
+
+    await _snapshotService.save(result);
+
+    return result;
   }
 }

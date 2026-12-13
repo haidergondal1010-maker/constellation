@@ -33,6 +33,10 @@ void callbackDispatcher() {
       );
 
       return true;
+    } on SpeedTestAlreadyRunningException {
+      // Another test owns the lock. Skip this scheduled execution.
+      // Do not ask WorkManager to retry this overlapping test.
+      return true;
     } catch (_) {
       return false;
     }
