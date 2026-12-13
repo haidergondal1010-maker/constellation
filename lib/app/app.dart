@@ -10,6 +10,9 @@ import 'theme.dart';
 import '../features/devices/presentation/widgets/device_topology_view.dart';
 import '../features/devices/presentation/pages/device_history_page.dart';
 
+import '../features/settings/domain/models/automation_settings.dart';
+import '../features/settings/data/services/automation_settings_service.dart';
+
 import '../features/network/domain/models/network_device.dart';
 import '../features/devices/data/services/device_history_service.dart';
 import '../features/devices/data/services/device_history_tracker.dart';
@@ -50,12 +53,37 @@ class _ConstellationAppState extends State<ConstellationApp> {
   static const String _themePreferenceKey = 'constellation_theme_mode';
 
   ThemeMode _themeMode = ThemeMode.system;
+  final AutomationSettingsService _automationSettingsService =
+    AutomationSettingsService();
+
+AutomationSettings _automationSettings = const AutomationSettings();
 
   @override
-  void initState() {
-    super.initState();
-    _loadThemePreference();
-  }
+void initState() {
+  super.initState();
+  _loadThemePreference();
+  _loadAutomationSettings();
+}
+
+Future<void> _loadAutomationSettings() async {
+  final settings = await _automationSettingsService.load();
+
+  if (!mounted) return;
+
+  setState(() {
+    _automationSettings = settings;
+  });
+}
+
+Future<void> _updateAutomationSettings(
+  AutomationSettings settings,
+) async {
+  setState(() {
+    _automationSettings = settings;
+  });
+
+  await _automationSettingsService.save(settings);
+}
 
   Future<void> _loadThemePreference() async {
     final prefs = await SharedPreferences.getInstance();
@@ -99,6 +127,8 @@ class _ConstellationAppState extends State<ConstellationApp> {
           latencyService: widget.latencyService,
           themeMode: _themeMode,
           onThemeModeChanged: _updateThemeMode,
+          automationSettings: _automationSettings,
+onAutomationSettingsChanged: _updateAutomationSettings,
         ),
       },
     );
@@ -113,6 +143,8 @@ class AppShell extends StatefulWidget {
   final LatencyService? latencyService;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
+  final AutomationSettings automationSettings;
+final ValueChanged<AutomationSettings> onAutomationSettingsChanged;
 
   const AppShell({
     super.key,
@@ -123,6 +155,8 @@ class AppShell extends StatefulWidget {
     this.latencyService,
     required this.themeMode,
     required this.onThemeModeChanged,
+    required this.automationSettings,
+required this.onAutomationSettingsChanged,
   });
 
   @override
@@ -167,9 +201,11 @@ class _AppShellState extends State<AppShell> {
             DevicesPage(onScanCompleted: _handleDeviceScanCompleted),
             const NetworkPage(),
             SettingsPage(
-              themeMode: widget.themeMode,
-              onThemeModeChanged: widget.onThemeModeChanged,
-            ),
+  themeMode: widget.themeMode,
+  onThemeModeChanged: widget.onThemeModeChanged,
+  automationSettings: widget.automationSettings,
+  onAutomationSettingsChanged: widget.onAutomationSettingsChanged,
+),
           ],
         ),
       ),
@@ -799,24 +835,63 @@ class NetworkPage extends StatelessWidget {
   }
 }
 
+
 class SettingsPage extends StatelessWidget {
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
+  final AutomationSettings automationSettings;
+  final ValueChanged<AutomationSettings> onAutomationSettingsChanged;
 
   const SettingsPage({
     super.key,
     required this.themeMode,
     required this.onThemeModeChanged,
+    required this.automationSettings,
+    required this.onAutomationSettingsChanged,
   });
+
+  Widget _intervalTile({
+    required String title,
+    required int value,
+    required List<int> options,
+    required ValueChanged<int> onChanged,
+  }) {
+    return ListTile(
+      title: Text(title),
+      trailing: DropdownButton<int>(
+        value: value,
+        isDense: true,
+        items: options.map((minutes) {
+          final label = minutes < 60
+              ? '$minutes min'
+              : '${minutes ~/ 60} hr';
+
+          return DropdownMenuItem(
+            value: minutes,
+            child: Text(label),
+          );
+        }).toList(),
+        onChanged: (newValue) {
+          if (newValue != null) onChanged(newValue);
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final settings = automationSettings;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Appearance', style: Theme.of(context).textTheme.titleMedium),
+          // Appearance
+          Text(
+            'Appearance',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 12),
           Card(
             child: Padding(
@@ -826,7 +901,10 @@ class SettingsPage extends StatelessWidget {
                 children: [
                   const Text(
                     'Theme',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -881,8 +959,159 @@ class SettingsPage extends StatelessWidget {
               ),
             ),
           ),
+
+          const SizedBox(height: 24),
+
+          // Automatic speed tests
+          Text(
+            'Automatic Speed Tests',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: const Text('Run test on app launch'),
+                  subtitle: const Text(
+                    'Automatically test internet speed when the app opens.',
+                  ),
+                  value: settings.speedTestOnLaunch,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(speedTestOnLaunch: value),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: const Text('Periodic speed tests'),
+                  subtitle: const Text(
+                    'Automatically repeat speed tests at regular intervals.',
+                  ),
+                  value: settings.periodicSpeedTest,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(periodicSpeedTest: value),
+                    );
+                  },
+                ),
+                if (settings.periodicSpeedTest)
+                  _intervalTile(
+                    title: 'Test interval',
+                    value: settings.speedTestIntervalMinutes,
+                    options: const [15, 30, 60, 120, 240],
+                    onChanged: (value) {
+                      onAutomationSettingsChanged(
+                        settings.copyWith(
+                          speedTestIntervalMinutes: value,
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // Automatic device discovery
+          Text(
+            'Automatic Device Discovery',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: const Text('Scan on app launch'),
+                  subtitle: const Text(
+                    'Discover devices when Constellation opens.',
+                  ),
+                  value: settings.deviceScanOnLaunch,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(deviceScanOnLaunch: value),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: const Text('Periodic device scans'),
+                  subtitle: const Text(
+                    'Automatically refresh the discovered device list.',
+                  ),
+                  value: settings.periodicDeviceScan,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(periodicDeviceScan: value),
+                    );
+                  },
+                ),
+                if (settings.periodicDeviceScan)
+                  _intervalTile(
+                    title: 'Scan interval',
+                    value: settings.deviceScanIntervalMinutes,
+                    options: const [15, 30, 60, 120],
+                    onChanged: (value) {
+                      onAutomationSettingsChanged(
+                        settings.copyWith(
+                          deviceScanIntervalMinutes: value,
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // Background monitoring
+          Text(
+            'Background Monitoring',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: const Text('Background traffic monitoring'),
+                  subtitle: const Text(
+                    'Continue monitoring this phone’s network traffic '
+                    'when Constellation is closed.',
+                  ),
+                  value: settings.backgroundTrafficMonitoring,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(
+                        backgroundTrafficMonitoring: value,
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: const Text('Notification quick actions'),
+                  subtitle: const Text(
+                    'Show Scan Devices and Speed Test actions '
+                    'in the notification panel.',
+                  ),
+                  value: settings.persistentNotification,
+                  onChanged: (value) {
+                    onAutomationSettingsChanged(
+                      settings.copyWith(persistentNotification: value),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 }
+
