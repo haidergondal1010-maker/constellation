@@ -1,5 +1,5 @@
 name: constellation
-description: "A Flutter project."
+description: "Local network discovery and monitoring application."
 
 flutter_launcher_icons:
   android: true
