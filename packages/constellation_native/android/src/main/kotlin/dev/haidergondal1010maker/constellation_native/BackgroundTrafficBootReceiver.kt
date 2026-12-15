@@ -17,6 +17,16 @@ class BackgroundTrafficBootReceiver : BroadcastReceiver() {
             return
         }
 
+        val notificationsEnabled = context
+            .getSystemService(NotificationManager::class.java)
+            .areNotificationsEnabled()
+
+        if (notificationsEnabled &&
+            QuickActionsNotificationManager.isEnabled(context)
+        ) {
+            QuickActionsNotificationManager.show(context)
+        }
+
         val preferences = context.getSharedPreferences(
             BackgroundTrafficMonitoringService.PREFS_NAME,
             Context.MODE_PRIVATE
@@ -29,10 +39,6 @@ class BackgroundTrafficBootReceiver : BroadcastReceiver() {
         ) {
             return
         }
-
-        val notificationsEnabled = context
-            .getSystemService(NotificationManager::class.java)
-            .areNotificationsEnabled()
 
         if (!notificationsEnabled) return
 

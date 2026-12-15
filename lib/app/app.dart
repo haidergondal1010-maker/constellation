@@ -99,6 +99,15 @@ class _ConstellationAppState extends State<ConstellationApp> {
         debugPrint('Could not restore background traffic monitoring: $error');
       }
     }
+    try {
+      if (settings.persistentNotification) {
+        await _backgroundTrafficService.showQuickActionsNotification();
+      } else {
+        await _backgroundTrafficService.hideQuickActionsNotification();
+      }
+    } catch (error) {
+      debugPrint('Could not restore quick actions notification: $error');
+    }
     if (!mounted) return;
 
     setState(() {
@@ -121,6 +130,17 @@ class _ConstellationAppState extends State<ConstellationApp> {
           await _backgroundTrafficService.start();
         } else {
           await _backgroundTrafficService.stop();
+        }
+      }
+
+      if (settings.persistentNotification !=
+          previousSettings.persistentNotification) {
+        if (settings.persistentNotification) {
+          await _backgroundTrafficService.showQuickActionsNotification(
+            requestPermission: true,
+          );
+        } else {
+          await _backgroundTrafficService.hideQuickActionsNotification();
         }
       }
 
@@ -1265,36 +1285,43 @@ class SettingsPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Card(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  title: const Text('Background traffic monitoring'),
-                  subtitle: const Text(
-                    'Continue monitoring this phone’s network traffic '
-                    'when Constellation is closed.',
-                  ),
-                  value: settings.backgroundTrafficMonitoring,
-                  onChanged: (value) {
-                    onAutomationSettingsChanged(
-                      settings.copyWith(backgroundTrafficMonitoring: value),
-                    );
-                  },
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  title: const Text('Notification quick actions'),
-                  subtitle: const Text(
-                    'Show Scan Devices and Speed Test actions '
-                    'in the notification panel.',
-                  ),
-                  value: settings.persistentNotification,
-                  onChanged: (value) {
-                    onAutomationSettingsChanged(
-                      settings.copyWith(persistentNotification: value),
-                    );
-                  },
-                ),
-              ],
+            child: SwitchListTile(
+              title: const Text('Background traffic monitoring'),
+              subtitle: const Text(
+                'Continue monitoring this phone’s network traffic '
+                'when Constellation is closed.',
+              ),
+              value: settings.backgroundTrafficMonitoring,
+              onChanged: (value) {
+                onAutomationSettingsChanged(
+                  settings.copyWith(backgroundTrafficMonitoring: value),
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // Notification controls
+          Text(
+            'Notification Controls',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: SwitchListTile(
+              title: const Text('Notification quick actions'),
+              subtitle: const Text(
+                'Keep Scan Devices and Speed Test shortcuts '
+                'available in the notification panel, independently '
+                'of background traffic monitoring.',
+              ),
+              value: settings.persistentNotification,
+              onChanged: (value) {
+                onAutomationSettingsChanged(
+                  settings.copyWith(persistentNotification: value),
+                );
+              },
             ),
           ),
         ],

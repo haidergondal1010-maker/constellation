@@ -47,6 +47,30 @@ class BackgroundTrafficMonitoringService {
   static const MethodChannel _channel = MethodChannel(
     'constellation/traffic_stats',
   );
+  Future<void> showQuickActionsNotification({
+    bool requestPermission = false,
+  }) async {
+    var status = await Permission.notification.status;
+
+    if (!status.isGranted && requestPermission) {
+      status = await Permission.notification.request();
+    }
+
+    if (!status.isGranted) {
+      if (requestPermission) {
+        throw Exception(
+          'Notification permission is required for quick actions.',
+        );
+      }
+      return;
+    }
+
+    await _channel.invokeMethod<bool>('showQuickActionsNotification');
+  }
+
+  Future<void> hideQuickActionsNotification() async {
+    await _channel.invokeMethod<bool>('hideQuickActionsNotification');
+  }
 
   Future<void> start() async {
     var status = await Permission.notification.status;
