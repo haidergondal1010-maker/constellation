@@ -37,6 +37,18 @@ class BackgroundTrafficMonitoringService : Service() {
         const val KEY_SAMPLES = "traffic_samples"
         private const val MAX_SAMPLES = 300
 
+        const val ACTION_NOTIFICATION_QUICK_ACTION =
+    "dev.haidergondal1010maker.constellation.NOTIFICATION_QUICK_ACTION"
+
+const val EXTRA_NOTIFICATION_ACTION = "constellation_notification_action"
+
+const val QUICK_ACTION_SCAN_DEVICES = "scan_devices"
+const val QUICK_ACTION_SPEED_TEST = "speed_test"
+
+private const val FLUTTER_PREFS_NAME = "FlutterSharedPreferences"
+private const val KEY_QUICK_ACTIONS_ENABLED =
+    "flutter.automation_persistent_notification"
+
         private const val CHANNEL_ID = "background_traffic_monitoring"
         private const val NOTIFICATION_ID = 4101
     }
@@ -273,7 +285,7 @@ fun getTrafficSnapshot(): Map<String, Any> {
         .addLine("UPLOAD           ${formatRate(upload)}")
         .setSummaryText("Live phone network activity")
 
-    return builder
+    builder
         .setSmallIcon(android.R.drawable.stat_notify_sync)
         .setContentTitle("Constellation traffic monitoring")
         .setContentText(content)
@@ -289,7 +301,46 @@ fun getTrafficSnapshot(): Map<String, Any> {
             "Stop",
             stopPendingIntent
         )
-        .build()
+
+    val quickActionsEnabled = getSharedPreferences(
+        FLUTTER_PREFS_NAME,
+        MODE_PRIVATE
+    ).getBoolean(KEY_QUICK_ACTIONS_ENABLED, true)
+
+    if (quickActionsEnabled) {
+        fun createQuickActionPendingIntent(action: String, requestCode: Int): PendingIntent {
+            val intent = Intent().setClassName(
+    this,
+    "$packageName.MainActivity"
+).apply {
+    this.action = ACTION_NOTIFICATION_QUICK_ACTION
+    putExtra(EXTRA_NOTIFICATION_ACTION, action)
+    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or
+        Intent.FLAG_ACTIVITY_SINGLE_TOP
+}
+
+            return PendingIntent.getActivity(
+                this,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        builder.addAction(
+            android.R.drawable.ic_menu_search,
+            "Scan Devices",
+            createQuickActionPendingIntent(QUICK_ACTION_SCAN_DEVICES, 2)
+        )
+
+        builder.addAction(
+            android.R.drawable.ic_menu_compass,
+            "Speed Test",
+            createQuickActionPendingIntent(QUICK_ACTION_SPEED_TEST, 3)
+        )
+    }
+
+    return builder.build()
 }
 
     override fun onDestroy() {

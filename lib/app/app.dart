@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter/services.dart';
+
 import 'router.dart';
 import 'theme.dart';
 
@@ -227,12 +229,62 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
+  static const MethodChannel _notificationChannel = MethodChannel(
+    'constellation/notification_actions',
+  );
 
+  int _quickScanRequest = 0;
+  int _quickSpeedTestRequest = 0;
   int? _discoveredDeviceCount;
 
   void _handleDeviceScanCompleted(int count) {
     setState(() {
       _discoveredDeviceCount = count;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    _notificationChannel.setMethodCallHandler((call) async {
+      if (call.method == 'notificationAction' && call.arguments is String) {
+        _handleNotificationAction(call.arguments as String);
+      }
+    });
+
+    _consumePendingNotificationAction();
+  }
+
+  Future<void> _consumePendingNotificationAction() async {
+    try {
+      final action = await _notificationChannel.invokeMethod<String>(
+        'consumePendingNotificationAction',
+      );
+
+      if (action != null) {
+        _handleNotificationAction(action);
+      }
+    } catch (error) {
+      debugPrint('Could not read pending notification action: $error');
+    }
+  }
+
+  void _handleNotificationAction(String action) {
+    if (!mounted) return;
+
+    setState(() {
+      switch (action) {
+        case 'scan_devices':
+          _selectedIndex = 1;
+          _quickScanRequest++;
+          break;
+
+        case 'speed_test':
+          _selectedIndex = 0;
+          _quickSpeedTestRequest++;
+          break;
+      }
     });
   }
 
@@ -263,12 +315,14 @@ class _AppShellState extends State<AppShell> {
               autoSpeedTestOnLaunch:
                   widget.automationSettings.speedTestOnLaunch,
               automationSettingsLoaded: widget.automationSettingsLoaded,
+              quickSpeedTestRequest: _quickSpeedTestRequest,
             ),
             DevicesPage(
               key: const ValueKey('devices_page'),
               onScanCompleted: _handleDeviceScanCompleted,
               autoScanOnLaunch: widget.automationSettings.deviceScanOnLaunch,
               automationSettingsLoaded: widget.automationSettingsLoaded,
+              quickScanRequest: _quickScanRequest,
             ),
             NetworkPage(
               key: const ValueKey('network_page'),
@@ -323,12 +377,14 @@ class DevicesPage extends StatefulWidget {
   final ValueChanged<int> onScanCompleted;
   final bool autoScanOnLaunch;
   final bool automationSettingsLoaded;
+  final int quickScanRequest;
 
   const DevicesPage({
     super.key,
     required this.onScanCompleted,
     this.autoScanOnLaunch = false,
     this.automationSettingsLoaded = false,
+    this.quickScanRequest = 0,
   });
 
   @override
@@ -407,7 +463,13 @@ class _DevicesPageState extends State<DevicesPage> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant DevicesPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-
+    if (oldWidget.quickScanRequest != widget.quickScanRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_isScanning) {
+          _scanNetwork();
+        }
+      });
+    }
     if (!oldWidget.automationSettingsLoaded &&
         widget.automationSettingsLoaded) {
       _checkLaunchScan();
