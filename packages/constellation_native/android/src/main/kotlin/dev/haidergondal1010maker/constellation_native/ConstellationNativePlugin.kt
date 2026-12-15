@@ -1,6 +1,9 @@
 
 package dev.haidergondal1010maker.constellation_native
 
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.net.TrafficStats
 import android.util.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -9,8 +12,9 @@ import io.flutter.plugin.common.MethodChannel
 class ConstellationNativePlugin : FlutterPlugin {
 
     private lateinit var channel: MethodChannel
-
+    private lateinit var applicationContext: Context
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        applicationContext = binding.applicationContext
         channel = MethodChannel(
             binding.binaryMessenger,
             "constellation/traffic_stats"
@@ -18,6 +22,60 @@ class ConstellationNativePlugin : FlutterPlugin {
 
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "getBackgroundTrafficSnapshot" -> {
+    val preferences = applicationContext.getSharedPreferences(
+        BackgroundTrafficMonitoringService.PREFS_NAME,
+        Context.MODE_PRIVATE
+    )
+
+    val samplesJson = try {
+        org.json.JSONArray(
+            preferences.getString(
+                BackgroundTrafficMonitoringService.KEY_SAMPLES,
+                "[]"
+            )
+        )
+    } catch (_: Exception) {
+        org.json.JSONArray()
+    }
+
+    result.success(
+        mapOf(
+            "isRunning" to preferences.getBoolean(
+                BackgroundTrafficMonitoringService.KEY_ENABLED,
+                false
+            ),
+            "downloadedBytes" to preferences.getLong(
+                BackgroundTrafficMonitoringService.KEY_DOWNLOADED,
+                0L
+            ),
+            "uploadedBytes" to preferences.getLong(
+                BackgroundTrafficMonitoringService.KEY_UPLOADED,
+                0L
+            ),
+            "downloadMbps" to preferences.getFloat(
+                BackgroundTrafficMonitoringService.KEY_DOWNLOAD_RATE,
+                0f
+            ).toDouble(),
+            "uploadMbps" to preferences.getFloat(
+                BackgroundTrafficMonitoringService.KEY_UPLOAD_RATE,
+                0f
+            ).toDouble(),
+            "startedAt" to preferences.getLong(
+                BackgroundTrafficMonitoringService.KEY_STARTED_AT,
+                0L
+            ),
+            "samples" to (0 until samplesJson.length()).map { index ->
+                val sample = samplesJson.getJSONObject(index)
+                mapOf(
+                    "timestamp" to sample.getLong("timestamp"),
+                    "downloadMbps" to sample.getDouble("downloadMbps"),
+                    "uploadMbps" to sample.getDouble("uploadMbps")
+                )
+            }
+        )
+    )
+}
                 "getTotalBytes" -> {
                     result.success(
                         mapOf(
@@ -26,6 +84,50 @@ class ConstellationNativePlugin : FlutterPlugin {
                         )
                     )
                 }
+                "startBackgroundTrafficMonitoring" -> {
+    val intent = Intent(
+        applicationContext,
+        BackgroundTrafficMonitoringService::class.java
+    ).setAction(BackgroundTrafficMonitoringService.ACTION_START)
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        applicationContext.startForegroundService(intent)
+    } else {
+        applicationContext.startService(intent)
+    }
+
+    result.success(true)
+}
+
+"stopBackgroundTrafficMonitoring" -> {
+    val intent = Intent(
+        applicationContext,
+        BackgroundTrafficMonitoringService::class.java
+    )
+
+    applicationContext.stopService(intent)
+
+    applicationContext.getSharedPreferences(
+        BackgroundTrafficMonitoringService.PREFS_NAME,
+        Context.MODE_PRIVATE
+    ).edit()
+        .putBoolean(BackgroundTrafficMonitoringService.KEY_ENABLED, false)
+        .apply()
+
+    result.success(true)
+}
+
+"isBackgroundTrafficMonitoringRunning" -> {
+    val enabled = applicationContext.getSharedPreferences(
+        BackgroundTrafficMonitoringService.PREFS_NAME,
+        Context.MODE_PRIVATE
+    ).getBoolean(
+        BackgroundTrafficMonitoringService.KEY_ENABLED,
+        false
+    )
+
+    result.success(enabled)
+}
 
                 "getNeighborMacs" -> {
                     result.success(getNeighborMacs())

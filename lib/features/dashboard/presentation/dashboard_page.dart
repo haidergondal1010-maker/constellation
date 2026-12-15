@@ -25,12 +25,14 @@ class DashboardPage extends StatefulWidget {
   final LatencyService latencyService;
   final bool autoSpeedTestOnLaunch;
   final bool automationSettingsLoaded;
+  final int quickSpeedTestRequest;
 
   DashboardPage({
     super.key,
     this.discoveredDevicesCount,
     this.autoSpeedTestOnLaunch = false,
     this.automationSettingsLoaded = false,
+    this.quickSpeedTestRequest = 0,
     LocationPermissionRequester? locationPermissionRequester,
     NetworkInfoService? networkService,
     ConnectivityService? connectivityService,
@@ -148,7 +150,13 @@ class _DashboardPageState extends State<DashboardPage>
   @override
   void didUpdateWidget(covariant DashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-
+    if (oldWidget.quickSpeedTestRequest != widget.quickSpeedTestRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_isTestingSpeed) {
+          _runSpeedTest();
+        }
+      });
+    }
     if (!oldWidget.automationSettingsLoaded &&
         widget.automationSettingsLoaded) {
       _checkLaunchSpeedTest();

@@ -4,8 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter/services.dart';
+
 import 'router.dart';
 import 'theme.dart';
+
+import '../features/monitoring/data/services/background_traffic_monitoring_service.dart';
 
 import '../features/devices/data/services/periodic_device_scan_scheduler.dart';
 
@@ -64,6 +68,8 @@ class _ConstellationAppState extends State<ConstellationApp> {
       PeriodicSpeedTestScheduler();
   final PeriodicDeviceScanScheduler _deviceScanScheduler =
       PeriodicDeviceScanScheduler();
+  final BackgroundTrafficMonitoringService _backgroundTrafficService =
+      BackgroundTrafficMonitoringService();
   @override
   void initState() {
     super.initState();
@@ -82,7 +88,17 @@ class _ConstellationAppState extends State<ConstellationApp> {
       enabled: settings.periodicDeviceScan,
       intervalMinutes: settings.deviceScanIntervalMinutes,
     );
+    if (settings.backgroundTrafficMonitoring) {
+      try {
+        final isRunning = await _backgroundTrafficService.isRunning();
 
+        if (!isRunning) {
+          await _backgroundTrafficService.start();
+        }
+      } catch (error) {
+        debugPrint('Could not restore background traffic monitoring: $error');
+      }
+    }
     if (!mounted) return;
 
     setState(() {
@@ -92,20 +108,42 @@ class _ConstellationAppState extends State<ConstellationApp> {
   }
 
   Future<void> _updateAutomationSettings(AutomationSettings settings) async {
+    final previousSettings = _automationSettings;
+
     setState(() {
       _automationSettings = settings;
     });
 
-    await _automationSettingsService.save(settings);
+    try {
+      if (settings.backgroundTrafficMonitoring !=
+          previousSettings.backgroundTrafficMonitoring) {
+        if (settings.backgroundTrafficMonitoring) {
+          await _backgroundTrafficService.start();
+        } else {
+          await _backgroundTrafficService.stop();
+        }
+      }
 
-    await _speedTestScheduler.updateSchedule(
-      enabled: settings.periodicSpeedTest,
-      intervalMinutes: settings.speedTestIntervalMinutes,
-    );
-    await _deviceScanScheduler.updateSchedule(
-      enabled: settings.periodicDeviceScan,
-      intervalMinutes: settings.deviceScanIntervalMinutes,
-    );
+      await _automationSettingsService.save(settings);
+
+      await _speedTestScheduler.updateSchedule(
+        enabled: settings.periodicSpeedTest,
+        intervalMinutes: settings.speedTestIntervalMinutes,
+      );
+
+      await _deviceScanScheduler.updateSchedule(
+        enabled: settings.periodicDeviceScan,
+        intervalMinutes: settings.deviceScanIntervalMinutes,
+      );
+    } catch (error) {
+      debugPrint('Could not update automation settings: $error');
+
+      if (!mounted) return;
+
+      setState(() {
+        _automationSettings = previousSettings;
+      });
+    }
   }
 
   Future<void> _loadThemePreference() async {
@@ -191,12 +229,62 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
+  static const MethodChannel _notificationChannel = MethodChannel(
+    'constellation/notification_actions',
+  );
 
+  int _quickScanRequest = 0;
+  int _quickSpeedTestRequest = 0;
   int? _discoveredDeviceCount;
 
   void _handleDeviceScanCompleted(int count) {
     setState(() {
       _discoveredDeviceCount = count;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    _notificationChannel.setMethodCallHandler((call) async {
+      if (call.method == 'notificationAction' && call.arguments is String) {
+        _handleNotificationAction(call.arguments as String);
+      }
+    });
+
+    _consumePendingNotificationAction();
+  }
+
+  Future<void> _consumePendingNotificationAction() async {
+    try {
+      final action = await _notificationChannel.invokeMethod<String>(
+        'consumePendingNotificationAction',
+      );
+
+      if (action != null) {
+        _handleNotificationAction(action);
+      }
+    } catch (error) {
+      debugPrint('Could not read pending notification action: $error');
+    }
+  }
+
+  void _handleNotificationAction(String action) {
+    if (!mounted) return;
+
+    setState(() {
+      switch (action) {
+        case 'scan_devices':
+          _selectedIndex = 1;
+          _quickScanRequest++;
+          break;
+
+        case 'speed_test':
+          _selectedIndex = 0;
+          _quickSpeedTestRequest++;
+          break;
+      }
     });
   }
 
@@ -217,6 +305,7 @@ class _AppShellState extends State<AppShell> {
           index: _selectedIndex,
           children: [
             DashboardPage(
+              key: const ValueKey('dashboard_page'),
               discoveredDevicesCount: _discoveredDeviceCount,
               locationPermissionRequester: widget.locationPermissionRequester,
               networkService: widget.networkService,
@@ -226,14 +315,22 @@ class _AppShellState extends State<AppShell> {
               autoSpeedTestOnLaunch:
                   widget.automationSettings.speedTestOnLaunch,
               automationSettingsLoaded: widget.automationSettingsLoaded,
+              quickSpeedTestRequest: _quickSpeedTestRequest,
             ),
             DevicesPage(
+              key: const ValueKey('devices_page'),
               onScanCompleted: _handleDeviceScanCompleted,
               autoScanOnLaunch: widget.automationSettings.deviceScanOnLaunch,
               automationSettingsLoaded: widget.automationSettingsLoaded,
+              quickScanRequest: _quickScanRequest,
             ),
-            const NetworkPage(),
+            NetworkPage(
+              key: const ValueKey('network_page'),
+              backgroundMonitoringEnabled:
+                  widget.automationSettings.backgroundTrafficMonitoring,
+            ),
             SettingsPage(
+              key: const ValueKey('settings_page'),
               themeMode: widget.themeMode,
               onThemeModeChanged: widget.onThemeModeChanged,
               automationSettings: widget.automationSettings,
@@ -280,12 +377,14 @@ class DevicesPage extends StatefulWidget {
   final ValueChanged<int> onScanCompleted;
   final bool autoScanOnLaunch;
   final bool automationSettingsLoaded;
+  final int quickScanRequest;
 
   const DevicesPage({
     super.key,
     required this.onScanCompleted,
     this.autoScanOnLaunch = false,
     this.automationSettingsLoaded = false,
+    this.quickScanRequest = 0,
   });
 
   @override
@@ -364,7 +463,13 @@ class _DevicesPageState extends State<DevicesPage> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant DevicesPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-
+    if (oldWidget.quickScanRequest != widget.quickScanRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_isScanning) {
+          _scanNetwork();
+        }
+      });
+    }
     if (!oldWidget.automationSettingsLoaded &&
         widget.automationSettingsLoaded) {
       _checkLaunchScan();
@@ -924,11 +1029,15 @@ class _RenameDeviceDialogState extends State<_RenameDeviceDialog> {
 }
 
 class NetworkPage extends StatelessWidget {
-  const NetworkPage({super.key});
+  final bool backgroundMonitoringEnabled;
+
+  const NetworkPage({super.key, required this.backgroundMonitoringEnabled});
 
   @override
   Widget build(BuildContext context) {
-    return const LiveNetworkMonitorPage();
+    return LiveNetworkMonitorPage(
+      backgroundMonitoringEnabled: backgroundMonitoringEnabled,
+    );
   }
 }
 
