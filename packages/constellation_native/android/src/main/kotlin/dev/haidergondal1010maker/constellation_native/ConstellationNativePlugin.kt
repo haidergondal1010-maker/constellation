@@ -22,6 +22,16 @@ class ConstellationNativePlugin : FlutterPlugin {
 
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+
+                "showQuickActionsNotification" -> {
+    QuickActionsNotificationManager.show(applicationContext)
+    result.success(true)
+}
+
+"hideQuickActionsNotification" -> {
+    QuickActionsNotificationManager.hide(applicationContext)
+    result.success(true)
+}
                 "getBackgroundTrafficSnapshot" -> {
     val preferences = applicationContext.getSharedPreferences(
         BackgroundTrafficMonitoringService.PREFS_NAME,

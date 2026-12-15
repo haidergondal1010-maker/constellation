@@ -114,7 +114,7 @@ class _LiveNetworkMonitorPageState extends State<LiveNetworkMonitorPage> {
                           _controller.isMonitoring
                               ? 'Monitoring active'
                               : 'Monitoring stopped',
-                          style: Theme.of(context).textTheme.titleMedium,
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
                         const Spacer(),
                         Text(
