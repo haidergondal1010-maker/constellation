@@ -4,7 +4,12 @@ import '../controllers/connection_quality_controller.dart';
 import '../controllers/live_monitoring_controller.dart';
 
 class LiveNetworkMonitorPage extends StatefulWidget {
-  const LiveNetworkMonitorPage({super.key});
+  final bool backgroundMonitoringEnabled;
+
+  const LiveNetworkMonitorPage({
+    super.key,
+    this.backgroundMonitoringEnabled = false,
+  });
 
   @override
   State<LiveNetworkMonitorPage> createState() => _LiveNetworkMonitorPageState();
@@ -17,8 +22,28 @@ class _LiveNetworkMonitorPageState extends State<LiveNetworkMonitorPage> {
   @override
   void initState() {
     super.initState();
-    _controller = LiveMonitoringController();
+    _controller = LiveMonitoringController(
+      backgroundMonitoringEnabled: widget.backgroundMonitoringEnabled,
+    );
+
+    _controller.initialize();
     _qualityController = ConnectionQualityController();
+  }
+
+  @override
+  void didUpdateWidget(covariant LiveNetworkMonitorPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.backgroundMonitoringEnabled !=
+        widget.backgroundMonitoringEnabled) {
+      _controller.dispose();
+
+      _controller = LiveMonitoringController(
+        backgroundMonitoringEnabled: widget.backgroundMonitoringEnabled,
+      );
+
+      _controller.initialize();
+    }
   }
 
   @override

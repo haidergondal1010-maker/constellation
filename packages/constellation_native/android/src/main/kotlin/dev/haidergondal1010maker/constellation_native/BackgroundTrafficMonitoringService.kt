@@ -14,6 +14,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import java.util.Locale
+import android.graphics.Color
+import org.json.JSONArray
+import org.json.JSONObject
 
 class BackgroundTrafficMonitoringService : Service() {
 
@@ -30,6 +33,9 @@ class BackgroundTrafficMonitoringService : Service() {
         const val KEY_DOWNLOAD_RATE = "download_mbps"
         const val KEY_UPLOAD_RATE = "upload_mbps"
         const val KEY_STARTED_AT = "started_at"
+
+        const val KEY_SAMPLES = "traffic_samples"
+        private const val MAX_SAMPLES = 300
 
         private const val CHANNEL_ID = "background_traffic_monitoring"
         private const val NOTIFICATION_ID = 4101
@@ -124,11 +130,17 @@ class BackgroundTrafficMonitoringService : Service() {
         val uploaded = preferences.getLong(KEY_UPLOADED, 0L)
 
         preferences.edit()
-            .putLong(KEY_DOWNLOADED, downloaded + received)
-            .putLong(KEY_UPLOADED, uploaded + transmitted)
-            .putFloat(KEY_DOWNLOAD_RATE, downloadMbps.toFloat())
-            .putFloat(KEY_UPLOAD_RATE, uploadMbps.toFloat())
-            .apply()
+    .putLong(KEY_DOWNLOADED, downloaded + received)
+    .putLong(KEY_UPLOADED, uploaded + transmitted)
+    .putFloat(KEY_DOWNLOAD_RATE, downloadMbps.toFloat())
+    .putFloat(KEY_UPLOAD_RATE, uploadMbps.toFloat())
+    .apply()
+
+saveSample(
+    downloadMbps = downloadMbps,
+    uploadMbps = uploadMbps,
+    timestamp = now
+)
     }
 
     previousRx = currentRx
@@ -143,7 +155,7 @@ class BackgroundTrafficMonitoringService : Service() {
         getSystemService(NotificationManager::class.java).notify(
             NOTIFICATION_ID,
             buildNotification(
-                "↓ ${formatRate(download)}   ↑ ${formatRate(upload)}"
+                " ${formatRate(download)}    ${formatRate(upload)}"
             )
         )
     }
@@ -152,6 +164,62 @@ class BackgroundTrafficMonitoringService : Service() {
     private fun formatRate(value: Float): String {
         return String.format(Locale.US, "%.2f Mbps", value)
     }
+
+private fun saveSample(
+    downloadMbps: Double,
+    uploadMbps: Double,
+    timestamp: Long
+) {
+    val samples = try {
+        JSONArray(preferences.getString(KEY_SAMPLES, "[]"))
+    } catch (_: Exception) {
+        JSONArray()
+    }
+
+    samples.put(
+        JSONObject().apply {
+            put("timestamp", timestamp)
+            put("downloadMbps", downloadMbps)
+            put("uploadMbps", uploadMbps)
+        }
+    )
+
+    val trimmed = JSONArray()
+    val startIndex = (samples.length() - MAX_SAMPLES).coerceAtLeast(0)
+
+    for (i in startIndex until samples.length()) {
+        trimmed.put(samples.getJSONObject(i))
+    }
+
+    preferences.edit()
+        .putString(KEY_SAMPLES, trimmed.toString())
+        .apply()
+}
+
+fun getTrafficSnapshot(): Map<String, Any> {
+    val samples = try {
+        JSONArray(preferences.getString(KEY_SAMPLES, "[]"))
+    } catch (_: Exception) {
+        JSONArray()
+    }
+
+    return mapOf(
+        "isRunning" to preferences.getBoolean(KEY_ENABLED, false),
+        "downloadedBytes" to preferences.getLong(KEY_DOWNLOADED, 0L),
+        "uploadedBytes" to preferences.getLong(KEY_UPLOADED, 0L),
+        "downloadMbps" to preferences.getFloat(KEY_DOWNLOAD_RATE, 0f).toDouble(),
+        "uploadMbps" to preferences.getFloat(KEY_UPLOAD_RATE, 0f).toDouble(),
+        "startedAt" to preferences.getLong(KEY_STARTED_AT, 0L),
+        "samples" to (0 until samples.length()).map { index ->
+            val sample = samples.getJSONObject(index)
+            mapOf(
+                "timestamp" to sample.getLong("timestamp"),
+                "downloadMbps" to sample.getDouble("downloadMbps"),
+                "uploadMbps" to sample.getDouble("uploadMbps")
+            )
+        }
+    )
+}
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -169,51 +237,60 @@ class BackgroundTrafficMonitoringService : Service() {
     }
 
     private fun buildNotification(content: String): Notification {
-        val launchIntent = packageManager
-            .getLaunchIntentForPackage(packageName)
+    val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
 
-        val contentPendingIntent = launchIntent?.let {
-            PendingIntent.getActivity(
-                this,
-                0,
-                it,
-                PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
-            )
-        }
-
-        val stopIntent = Intent(this, BackgroundTrafficMonitoringService::class.java)
-            .setAction(ACTION_STOP)
-
-        val stopPendingIntent = PendingIntent.getService(
+    val contentPendingIntent = launchIntent?.let {
+        PendingIntent.getActivity(
             this,
-            1,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
+            0,
+            it,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            Notification.Builder(this)
-        }
-
-        return builder
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("Constellation traffic monitoring")
-            .setContentText(content)
-            .setCategory(Notification.CATEGORY_SERVICE)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(contentPendingIntent)
-            .addAction(
-                android.R.drawable.ic_media_pause,
-                "Stop",
-                stopPendingIntent
-            )
-            .build()
     }
+
+    val stopIntent = Intent(this, BackgroundTrafficMonitoringService::class.java)
+        .setAction(ACTION_STOP)
+
+    val stopPendingIntent = PendingIntent.getService(
+        this,
+        1,
+        stopIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Notification.Builder(this, CHANNEL_ID)
+    } else {
+        Notification.Builder(this)
+    }
+
+    val download = preferences.getFloat(KEY_DOWNLOAD_RATE, 0f)
+    val upload = preferences.getFloat(KEY_UPLOAD_RATE, 0f)
+
+    val style = Notification.InboxStyle()
+        .setBigContentTitle("Constellation traffic monitoring")
+        .addLine("DOWNLOAD     ${formatRate(download)}")
+        .addLine("UPLOAD           ${formatRate(upload)}")
+        .setSummaryText("Live phone network activity")
+
+    return builder
+        .setSmallIcon(android.R.drawable.stat_notify_sync)
+        .setContentTitle("Constellation traffic monitoring")
+        .setContentText(content)
+        .setStyle(style)
+        .setColor(Color.rgb(25, 135, 84))
+        .setColorized(true)
+        .setCategory(Notification.CATEGORY_SERVICE)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setContentIntent(contentPendingIntent)
+        .addAction(
+            android.R.drawable.ic_media_pause,
+            "Stop",
+            stopPendingIntent
+        )
+        .build()
+}
 
     override fun onDestroy() {
         handler.removeCallbacks(sampler)

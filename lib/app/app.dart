@@ -66,8 +66,8 @@ class _ConstellationAppState extends State<ConstellationApp> {
       PeriodicSpeedTestScheduler();
   final PeriodicDeviceScanScheduler _deviceScanScheduler =
       PeriodicDeviceScanScheduler();
-    final BackgroundTrafficMonitoringService _backgroundTrafficService =
-    BackgroundTrafficMonitoringService();
+  final BackgroundTrafficMonitoringService _backgroundTrafficService =
+      BackgroundTrafficMonitoringService();
   @override
   void initState() {
     super.initState();
@@ -86,17 +86,17 @@ class _ConstellationAppState extends State<ConstellationApp> {
       enabled: settings.periodicDeviceScan,
       intervalMinutes: settings.deviceScanIntervalMinutes,
     );
-if (settings.backgroundTrafficMonitoring) {
-  try {
-    final isRunning = await _backgroundTrafficService.isRunning();
+    if (settings.backgroundTrafficMonitoring) {
+      try {
+        final isRunning = await _backgroundTrafficService.isRunning();
 
-    if (!isRunning) {
-      await _backgroundTrafficService.start();
+        if (!isRunning) {
+          await _backgroundTrafficService.start();
+        }
+      } catch (error) {
+        debugPrint('Could not restore background traffic monitoring: $error');
+      }
     }
-  } catch (error) {
-    debugPrint('Could not restore background traffic monitoring: $error');
-  }
-}
     if (!mounted) return;
 
     setState(() {
@@ -105,44 +105,44 @@ if (settings.backgroundTrafficMonitoring) {
     });
   }
 
- Future<void> _updateAutomationSettings(AutomationSettings settings) async {
-  final previousSettings = _automationSettings;
-
-  setState(() {
-    _automationSettings = settings;
-  });
-
-  try {
-    if (settings.backgroundTrafficMonitoring !=
-        previousSettings.backgroundTrafficMonitoring) {
-      if (settings.backgroundTrafficMonitoring) {
-        await _backgroundTrafficService.start();
-      } else {
-        await _backgroundTrafficService.stop();
-      }
-    }
-
-    await _automationSettingsService.save(settings);
-
-    await _speedTestScheduler.updateSchedule(
-      enabled: settings.periodicSpeedTest,
-      intervalMinutes: settings.speedTestIntervalMinutes,
-    );
-
-    await _deviceScanScheduler.updateSchedule(
-      enabled: settings.periodicDeviceScan,
-      intervalMinutes: settings.deviceScanIntervalMinutes,
-    );
-  } catch (error) {
-    debugPrint('Could not update automation settings: $error');
-
-    if (!mounted) return;
+  Future<void> _updateAutomationSettings(AutomationSettings settings) async {
+    final previousSettings = _automationSettings;
 
     setState(() {
-      _automationSettings = previousSettings;
+      _automationSettings = settings;
     });
+
+    try {
+      if (settings.backgroundTrafficMonitoring !=
+          previousSettings.backgroundTrafficMonitoring) {
+        if (settings.backgroundTrafficMonitoring) {
+          await _backgroundTrafficService.start();
+        } else {
+          await _backgroundTrafficService.stop();
+        }
+      }
+
+      await _automationSettingsService.save(settings);
+
+      await _speedTestScheduler.updateSchedule(
+        enabled: settings.periodicSpeedTest,
+        intervalMinutes: settings.speedTestIntervalMinutes,
+      );
+
+      await _deviceScanScheduler.updateSchedule(
+        enabled: settings.periodicDeviceScan,
+        intervalMinutes: settings.deviceScanIntervalMinutes,
+      );
+    } catch (error) {
+      debugPrint('Could not update automation settings: $error');
+
+      if (!mounted) return;
+
+      setState(() {
+        _automationSettings = previousSettings;
+      });
+    }
   }
-}
 
   Future<void> _loadThemePreference() async {
     final prefs = await SharedPreferences.getInstance();
@@ -253,6 +253,7 @@ class _AppShellState extends State<AppShell> {
           index: _selectedIndex,
           children: [
             DashboardPage(
+              key: const ValueKey('dashboard_page'),
               discoveredDevicesCount: _discoveredDeviceCount,
               locationPermissionRequester: widget.locationPermissionRequester,
               networkService: widget.networkService,
@@ -264,12 +265,18 @@ class _AppShellState extends State<AppShell> {
               automationSettingsLoaded: widget.automationSettingsLoaded,
             ),
             DevicesPage(
+              key: const ValueKey('devices_page'),
               onScanCompleted: _handleDeviceScanCompleted,
               autoScanOnLaunch: widget.automationSettings.deviceScanOnLaunch,
               automationSettingsLoaded: widget.automationSettingsLoaded,
             ),
-            const NetworkPage(),
+            NetworkPage(
+              key: const ValueKey('network_page'),
+              backgroundMonitoringEnabled:
+                  widget.automationSettings.backgroundTrafficMonitoring,
+            ),
             SettingsPage(
+              key: const ValueKey('settings_page'),
               themeMode: widget.themeMode,
               onThemeModeChanged: widget.onThemeModeChanged,
               automationSettings: widget.automationSettings,
@@ -960,11 +967,15 @@ class _RenameDeviceDialogState extends State<_RenameDeviceDialog> {
 }
 
 class NetworkPage extends StatelessWidget {
-  const NetworkPage({super.key});
+  final bool backgroundMonitoringEnabled;
+
+  const NetworkPage({super.key, required this.backgroundMonitoringEnabled});
 
   @override
   Widget build(BuildContext context) {
-    return const LiveNetworkMonitorPage();
+    return LiveNetworkMonitorPage(
+      backgroundMonitoringEnabled: backgroundMonitoringEnabled,
+    );
   }
 }
 

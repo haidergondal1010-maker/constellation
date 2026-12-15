@@ -22,6 +22,60 @@ class ConstellationNativePlugin : FlutterPlugin {
 
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "getBackgroundTrafficSnapshot" -> {
+    val preferences = applicationContext.getSharedPreferences(
+        BackgroundTrafficMonitoringService.PREFS_NAME,
+        Context.MODE_PRIVATE
+    )
+
+    val samplesJson = try {
+        org.json.JSONArray(
+            preferences.getString(
+                BackgroundTrafficMonitoringService.KEY_SAMPLES,
+                "[]"
+            )
+        )
+    } catch (_: Exception) {
+        org.json.JSONArray()
+    }
+
+    result.success(
+        mapOf(
+            "isRunning" to preferences.getBoolean(
+                BackgroundTrafficMonitoringService.KEY_ENABLED,
+                false
+            ),
+            "downloadedBytes" to preferences.getLong(
+                BackgroundTrafficMonitoringService.KEY_DOWNLOADED,
+                0L
+            ),
+            "uploadedBytes" to preferences.getLong(
+                BackgroundTrafficMonitoringService.KEY_UPLOADED,
+                0L
+            ),
+            "downloadMbps" to preferences.getFloat(
+                BackgroundTrafficMonitoringService.KEY_DOWNLOAD_RATE,
+                0f
+            ).toDouble(),
+            "uploadMbps" to preferences.getFloat(
+                BackgroundTrafficMonitoringService.KEY_UPLOAD_RATE,
+                0f
+            ).toDouble(),
+            "startedAt" to preferences.getLong(
+                BackgroundTrafficMonitoringService.KEY_STARTED_AT,
+                0L
+            ),
+            "samples" to (0 until samplesJson.length()).map { index ->
+                val sample = samplesJson.getJSONObject(index)
+                mapOf(
+                    "timestamp" to sample.getLong("timestamp"),
+                    "downloadMbps" to sample.getDouble("downloadMbps"),
+                    "uploadMbps" to sample.getDouble("uploadMbps")
+                )
+            }
+        )
+    )
+}
                 "getTotalBytes" -> {
                     result.success(
                         mapOf(
