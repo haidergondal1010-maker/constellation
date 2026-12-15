@@ -16,7 +16,7 @@ class LiveNetworkMonitorPage extends StatefulWidget {
 }
 
 class _LiveNetworkMonitorPageState extends State<LiveNetworkMonitorPage> {
-  late final LiveMonitoringController _controller;
+  late LiveMonitoringController _controller;
   late final ConnectionQualityController _qualityController;
 
   @override
