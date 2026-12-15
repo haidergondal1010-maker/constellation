@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:constellation/app/app.dart';
 
 import 'helpers/fake_dashboard_services.dart';
@@ -15,6 +16,13 @@ Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
   }
 }
 
+Future<void> usePortraitLayout(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(400, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 ConstellationApp createTestApp() {
   return ConstellationApp(
     locationPermissionRequester: () async => true,
@@ -29,6 +37,7 @@ void main() {
   testWidgets('Constellation app displays its dashboard', (
     WidgetTester tester,
   ) async {
+    await usePortraitLayout(tester);
     await tester.pumpWidget(createTestApp());
 
     // Verify that the initial loading screen appears.
@@ -39,15 +48,19 @@ void main() {
 
     expect(find.text('Your network at a glance'), findsOneWidget);
     expect(find.text('Wi-Fi network'), findsOneWidget);
-    expect(find.text('Devices'), findsWidgets);
   });
 
   testWidgets('Bottom navigation switches between screens', (
     WidgetTester tester,
   ) async {
+    await usePortraitLayout(tester);
     await tester.pumpWidget(createTestApp());
 
-    await tester.tap(find.text('Devices').last);
+    await pumpUntilFound(tester, find.text('Your network at a glance'));
+
+    // Use the destination icon rather than its label. Navigation labels may
+    // be hidden depending on the selected destination and layout.
+    await tester.tap(find.byIcon(Icons.devices_outlined));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 

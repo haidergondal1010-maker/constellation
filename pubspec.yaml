@@ -1,5 +1,5 @@
 name: constellation
-description: "A Flutter project."
+description: "Local network discovery and monitoring application."
 
 flutter_launcher_icons:
   android: true
@@ -75,6 +75,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+  - assets/icon/constellation_foreground.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
