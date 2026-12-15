@@ -43,6 +43,7 @@ class BackgroundTrafficMonitoringService : Service() {
     private var previousRx = -1L
     private var previousTx = -1L
     private var lastNotificationUpdate = 0L
+    private var previousSampleTime = 0L
 
     private val sampler = object : Runnable {
         override fun run() {
@@ -80,6 +81,7 @@ class BackgroundTrafficMonitoringService : Service() {
         startAsForeground()
         previousRx = TrafficStats.getTotalRxBytes()
         previousTx = TrafficStats.getTotalTxBytes()
+        previousSampleTime = System.currentTimeMillis()
 
         handler.removeCallbacks(sampler)
         handler.post(sampler)
@@ -90,7 +92,7 @@ class BackgroundTrafficMonitoringService : Service() {
     private fun startAsForeground() {
         val notification = buildNotification("Collecting phone traffic")
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
@@ -102,47 +104,50 @@ class BackgroundTrafficMonitoringService : Service() {
     }
 
     private fun sampleTraffic() {
-        val currentRx = TrafficStats.getTotalRxBytes()
-        val currentTx = TrafficStats.getTotalTxBytes()
+    val currentRx = TrafficStats.getTotalRxBytes()
+    val currentTx = TrafficStats.getTotalTxBytes()
+    val now = System.currentTimeMillis()
 
-        if (currentRx < 0 || currentTx < 0) return
+    if (currentRx < 0 || currentTx < 0) return
 
-        if (previousRx >= 0 && previousTx >= 0) {
-            val received = (currentRx - previousRx).coerceAtLeast(0)
-            val transmitted = (currentTx - previousTx).coerceAtLeast(0)
+    if (previousRx >= 0 && previousTx >= 0) {
+        val received = (currentRx - previousRx).coerceAtLeast(0)
+        val transmitted = (currentTx - previousTx).coerceAtLeast(0)
 
-            val downloadMbps = received * 8.0 / 1_000_000
-            val uploadMbps = transmitted * 8.0 / 1_000_000
+        val elapsedSeconds =
+            (now - previousSampleTime).coerceAtLeast(1) / 1000.0
 
-            val downloaded = preferences.getLong(KEY_DOWNLOADED, 0L)
-            val uploaded = preferences.getLong(KEY_UPLOADED, 0L)
+        val downloadMbps = received * 8.0 / elapsedSeconds / 1_000_000
+        val uploadMbps = transmitted * 8.0 / elapsedSeconds / 1_000_000
 
-            preferences.edit()
-                .putLong(KEY_DOWNLOADED, downloaded + received)
-                .putLong(KEY_UPLOADED, uploaded + transmitted)
-                .putFloat(KEY_DOWNLOAD_RATE, downloadMbps.toFloat())
-                .putFloat(KEY_UPLOAD_RATE, uploadMbps.toFloat())
-                .apply()
-        }
+        val downloaded = preferences.getLong(KEY_DOWNLOADED, 0L)
+        val uploaded = preferences.getLong(KEY_UPLOADED, 0L)
 
-        previousRx = currentRx
-        previousTx = currentTx
-
-        val now = System.currentTimeMillis()
-        if (now - lastNotificationUpdate >= 5000) {
-            lastNotificationUpdate = now
-            val download = preferences.getFloat(KEY_DOWNLOAD_RATE, 0f)
-            val upload = preferences.getFloat(KEY_UPLOAD_RATE, 0f)
-
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.notify(
-                NOTIFICATION_ID,
-                buildNotification(
-                    "↓ ${formatRate(download)}   ↑ ${formatRate(upload)}"
-                )
-            )
-        }
+        preferences.edit()
+            .putLong(KEY_DOWNLOADED, downloaded + received)
+            .putLong(KEY_UPLOADED, uploaded + transmitted)
+            .putFloat(KEY_DOWNLOAD_RATE, downloadMbps.toFloat())
+            .putFloat(KEY_UPLOAD_RATE, uploadMbps.toFloat())
+            .apply()
     }
+
+    previousRx = currentRx
+    previousTx = currentTx
+    previousSampleTime = now
+
+    if (now - lastNotificationUpdate >= 5000) {
+        lastNotificationUpdate = now
+        val download = preferences.getFloat(KEY_DOWNLOAD_RATE, 0f)
+        val upload = preferences.getFloat(KEY_UPLOAD_RATE, 0f)
+
+        getSystemService(NotificationManager::class.java).notify(
+            NOTIFICATION_ID,
+            buildNotification(
+                "↓ ${formatRate(download)}   ↑ ${formatRate(upload)}"
+            )
+        )
+    }
+}
 
     private fun formatRate(value: Float): String {
         return String.format(Locale.US, "%.2f Mbps", value)

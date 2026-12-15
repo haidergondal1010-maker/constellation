@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'router.dart';
 import 'theme.dart';
 
+import '../features/monitoring/data/services/background_traffic_monitoring_service.dart';
+
 import '../features/devices/data/services/periodic_device_scan_scheduler.dart';
 
 import '../features/devices/data/services/device_scan_service.dart';
@@ -64,6 +66,8 @@ class _ConstellationAppState extends State<ConstellationApp> {
       PeriodicSpeedTestScheduler();
   final PeriodicDeviceScanScheduler _deviceScanScheduler =
       PeriodicDeviceScanScheduler();
+    final BackgroundTrafficMonitoringService _backgroundTrafficService =
+    BackgroundTrafficMonitoringService();
   @override
   void initState() {
     super.initState();
@@ -82,7 +86,17 @@ class _ConstellationAppState extends State<ConstellationApp> {
       enabled: settings.periodicDeviceScan,
       intervalMinutes: settings.deviceScanIntervalMinutes,
     );
+if (settings.backgroundTrafficMonitoring) {
+  try {
+    final isRunning = await _backgroundTrafficService.isRunning();
 
+    if (!isRunning) {
+      await _backgroundTrafficService.start();
+    }
+  } catch (error) {
+    debugPrint('Could not restore background traffic monitoring: $error');
+  }
+}
     if (!mounted) return;
 
     setState(() {
@@ -91,10 +105,22 @@ class _ConstellationAppState extends State<ConstellationApp> {
     });
   }
 
-  Future<void> _updateAutomationSettings(AutomationSettings settings) async {
-    setState(() {
-      _automationSettings = settings;
-    });
+ Future<void> _updateAutomationSettings(AutomationSettings settings) async {
+  final previousSettings = _automationSettings;
+
+  setState(() {
+    _automationSettings = settings;
+  });
+
+  try {
+    if (settings.backgroundTrafficMonitoring !=
+        previousSettings.backgroundTrafficMonitoring) {
+      if (settings.backgroundTrafficMonitoring) {
+        await _backgroundTrafficService.start();
+      } else {
+        await _backgroundTrafficService.stop();
+      }
+    }
 
     await _automationSettingsService.save(settings);
 
@@ -102,11 +128,21 @@ class _ConstellationAppState extends State<ConstellationApp> {
       enabled: settings.periodicSpeedTest,
       intervalMinutes: settings.speedTestIntervalMinutes,
     );
+
     await _deviceScanScheduler.updateSchedule(
       enabled: settings.periodicDeviceScan,
       intervalMinutes: settings.deviceScanIntervalMinutes,
     );
+  } catch (error) {
+    debugPrint('Could not update automation settings: $error');
+
+    if (!mounted) return;
+
+    setState(() {
+      _automationSettings = previousSettings;
+    });
   }
+}
 
   Future<void> _loadThemePreference() async {
     final prefs = await SharedPreferences.getInstance();

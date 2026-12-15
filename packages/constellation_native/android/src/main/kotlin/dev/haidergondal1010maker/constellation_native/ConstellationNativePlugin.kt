@@ -1,6 +1,9 @@
 
 package dev.haidergondal1010maker.constellation_native
 
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.net.TrafficStats
 import android.util.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -9,8 +12,9 @@ import io.flutter.plugin.common.MethodChannel
 class ConstellationNativePlugin : FlutterPlugin {
 
     private lateinit var channel: MethodChannel
-
+    private lateinit var applicationContext: Context
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        applicationContext = binding.applicationContext
         channel = MethodChannel(
             binding.binaryMessenger,
             "constellation/traffic_stats"
@@ -26,6 +30,50 @@ class ConstellationNativePlugin : FlutterPlugin {
                         )
                     )
                 }
+                "startBackgroundTrafficMonitoring" -> {
+    val intent = Intent(
+        applicationContext,
+        BackgroundTrafficMonitoringService::class.java
+    ).setAction(BackgroundTrafficMonitoringService.ACTION_START)
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        applicationContext.startForegroundService(intent)
+    } else {
+        applicationContext.startService(intent)
+    }
+
+    result.success(true)
+}
+
+"stopBackgroundTrafficMonitoring" -> {
+    val intent = Intent(
+        applicationContext,
+        BackgroundTrafficMonitoringService::class.java
+    )
+
+    applicationContext.stopService(intent)
+
+    applicationContext.getSharedPreferences(
+        BackgroundTrafficMonitoringService.PREFS_NAME,
+        Context.MODE_PRIVATE
+    ).edit()
+        .putBoolean(BackgroundTrafficMonitoringService.KEY_ENABLED, false)
+        .apply()
+
+    result.success(true)
+}
+
+"isBackgroundTrafficMonitoringRunning" -> {
+    val enabled = applicationContext.getSharedPreferences(
+        BackgroundTrafficMonitoringService.PREFS_NAME,
+        Context.MODE_PRIVATE
+    ).getBoolean(
+        BackgroundTrafficMonitoringService.KEY_ENABLED,
+        false
+    )
+
+    result.success(enabled)
+}
 
                 "getNeighborMacs" -> {
                     result.success(getNeighborMacs())
