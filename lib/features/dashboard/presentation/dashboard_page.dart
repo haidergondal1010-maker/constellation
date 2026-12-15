@@ -340,7 +340,11 @@ class _DashboardPageState extends State<DashboardPage>
     }
 
     final colors = Theme.of(context).colorScheme;
-    final cardWidth = (MediaQuery.sizeOf(context).width - 44) / 2;
+final isLandscape =
+    MediaQuery.of(context).orientation == Orientation.landscape;
+final availableWidth = MediaQuery.sizeOf(context).width -
+    (isLandscape ? 69 : 0);
+final cardWidth = (availableWidth - 44) / 2;
 
     return ListView(
       padding: const EdgeInsets.all(16),
