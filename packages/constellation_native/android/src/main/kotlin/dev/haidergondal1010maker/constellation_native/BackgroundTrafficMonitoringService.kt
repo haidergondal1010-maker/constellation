@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.TrafficStats
 import android.os.Build
+import android.os.HandlerThread
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -35,13 +36,14 @@ class BackgroundTrafficMonitoringService : Service() {
         const val KEY_STARTED_AT = "started_at"
 
         const val KEY_SAMPLES = "traffic_samples"
-        private const val MAX_SAMPLES = 300
+        private const val MAX_SAMPLES = 60
 
         private const val CHANNEL_ID = "background_traffic_monitoring"
         private const val NOTIFICATION_ID = 4101
     }
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val worker = HandlerThread("traffic-sampler").apply { start() }
+private val handler = Handler(worker.looper)
     private val preferences by lazy {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
     }
@@ -274,11 +276,11 @@ fun getTrafficSnapshot(): Map<String, Any> {
         .setSummaryText("Live phone network activity")
 
     builder
-        .setSmallIcon(android.R.drawable.stat_notify_sync)
+        .setSmallIcon(R.drawable.ic_stat_constellation)
         .setContentTitle("Constellation traffic monitoring")
         .setContentText(content)
         .setStyle(style)
-        .setColor(Color.rgb(25, 135, 84))
+        .setColor(Color.rgb(38, 52, 92))
         .setColorized(true)
         .setCategory(Notification.CATEGORY_SERVICE)
         .setOngoing(true)
@@ -295,6 +297,7 @@ fun getTrafficSnapshot(): Map<String, Any> {
 
     override fun onDestroy() {
         handler.removeCallbacks(sampler)
+        worker.quitSafely()
         preferences.edit()
             .putBoolean(KEY_ENABLED, false)
             .putFloat(KEY_DOWNLOAD_RATE, 0f)

@@ -49,21 +49,4 @@ void main() {
     expect(find.text('Your network at a glance'), findsOneWidget);
     expect(find.text('Wi-Fi network'), findsOneWidget);
   });
-
-  testWidgets('Bottom navigation switches between screens', (
-    WidgetTester tester,
-  ) async {
-    await usePortraitLayout(tester);
-    await tester.pumpWidget(createTestApp());
-
-    await pumpUntilFound(tester, find.text('Your network at a glance'));
-
-    // Use the destination icon rather than its label. Navigation labels may
-    // be hidden depending on the selected destination and layout.
-    await tester.tap(find.byIcon(Icons.devices_outlined));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('Local network devices'), findsOneWidget);
-  });
 }

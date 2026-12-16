@@ -30,7 +30,7 @@ object QuickActionsNotificationManager {
         return context.getSharedPreferences(
             FLUTTER_PREFS_NAME,
             Context.MODE_PRIVATE
-        ).getBoolean(KEY_ENABLED, true)
+        ).getBoolean(KEY_ENABLED, false)
     }
 
     fun show(context: Context) {
@@ -85,10 +85,10 @@ object QuickActionsNotificationManager {
         }
 
         val notification = builder
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setSmallIcon(R.drawable.ic_stat_constellation)
             .setContentTitle("Constellation")
             .setContentText("Quick network actions")
-            .setColor(Color.rgb(25, 135, 84))
+            .setColor(Color.rgb(38, 52, 92))
             .setCategory(Notification.CATEGORY_STATUS)
             .setOngoing(true)
             .setAutoCancel(false)

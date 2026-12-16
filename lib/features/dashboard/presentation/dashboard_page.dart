@@ -1,7 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'dart:async';
+import 'dart:io';
+
 import '../../../app/theme.dart';
-import '../../../app/widgets.dart';import 'package:permission_handler/permission_handler.dart';
+import '../../../app/widgets.dart';
+
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../network/data/services/network_info_service.dart';
@@ -28,9 +33,11 @@ class DashboardPage extends StatefulWidget {
   final bool autoSpeedTestOnLaunch;
   final bool automationSettingsLoaded;
   final int quickSpeedTestRequest;
+  final VoidCallback? onReady;
 
   DashboardPage({
     super.key,
+    this.onReady,
     this.discoveredDevicesCount,
     this.autoSpeedTestOnLaunch = false,
     this.automationSettingsLoaded = false,
@@ -233,7 +240,7 @@ class _DashboardPageState extends State<DashboardPage>
           _isLoading = false;
           _hasCompletedInitialLoad = true;
         });
-
+        widget.onReady?.call();
         _checkLaunchSpeedTest();
       }
     }
@@ -255,6 +262,28 @@ class _DashboardPageState extends State<DashboardPage>
     return value;
   }
 
+  String _friendlySpeedError(Object e) {
+    if (e is SpeedTestAlreadyRunningException) {
+      return 'A speed test is already running. Please wait for it to finish.';
+    }
+    if (e is TimeoutException) {
+      return 'The test took too long. Try again on a stronger connection.';
+    }
+    if (e is SocketException) {
+      return "Couldn't reach the test server. Check your internet connection and try again.";
+    }
+    if (e is HandshakeException) {
+      return "Couldn't connect securely. Check your phone's date and time, or whether this Wi-Fi needs you to sign in.";
+    }
+    if (e is HttpException) {
+      if (e.message.contains('429')) {
+        return 'Too many tests in a short time. Wait a few minutes, then try again.';
+      }
+      return "The speed test didn't complete. Please try again in a moment.";
+    }
+    return "Something went wrong during the speed test. Please try again.";
+  }
+
   Future<void> _runSpeedTest() async {
     if (_speedTestInProgress) return;
     _speedTestInProgress = true;
@@ -270,6 +299,9 @@ class _DashboardPageState extends State<DashboardPage>
       final result = await _speedTestService.runTest(
         onProgress: (stage, progress) {
           if (!mounted) return;
+          if (progress < 1 && (progress - _speedTestProgress).abs() < 0.02) {
+            return;
+          }
 
           setState(() {
             _speedTestStage = stage == 'download'
@@ -305,10 +337,10 @@ class _DashboardPageState extends State<DashboardPage>
     } catch (e) {
       if (!mounted) return;
 
+      debugPrint('Speed test failed: $e');
+
       setState(() {
-        _speedTestError = e is SpeedTestAlreadyRunningException
-            ? 'Another speed test is already running. Please wait.'
-            : 'Speed test failed: $e';
+        _speedTestError = _friendlySpeedError(e);
       });
     } finally {
       if (mounted) {
@@ -338,7 +370,7 @@ class _DashboardPageState extends State<DashboardPage>
   @override
   Widget build(BuildContext context) {
     if (!_hasCompletedInitialLoad) {
-      return const _DashboardLoadingView();
+      return const SizedBox.shrink();
     }
 
     final colors = Theme.of(context).colorScheme;
@@ -479,62 +511,7 @@ class _DashboardPageState extends State<DashboardPage>
           const SizedBox(height: 8),
           Text(_speedTestError!, style: TextStyle(color: colors.error)),
         ],
-
-        const SizedBox(height: 24),
-
-        Text('Recent activity', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Icon(Icons.info_outline),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'No activity recorded yet. '
-                    'Network events will appear here when monitoring is added.',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ],
-    );
-  }
-}
-
-class _DashboardLoadingView extends StatelessWidget {
-  const _DashboardLoadingView();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.hub_rounded, size: 56, color: colors.primary),
-          const SizedBox(height: 20),
-          Text(
-            'Constellation',
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          const Text('Preparing your network dashboard...'),
-          const SizedBox(height: 24),
-          const SizedBox(
-            width: 28,
-            height: 28,
-            child: CircularProgressIndicator(strokeWidth: 3),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -647,10 +624,17 @@ class _ConstellationCard extends StatelessWidget {
             color: const Color(0xFF1B2340),
             border: Border.all(color: lit ? AppTheme.gold : Colors.white24),
           ),
-          child: Icon(icon, size: 21, color: lit ? AppTheme.gold : Colors.white38),
+          child: Icon(
+            icon,
+            size: 21,
+            color: lit ? AppTheme.gold : Colors.white38,
+          ),
         ),
         const SizedBox(height: 6),
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white70, fontSize: 12),
+        ),
       ],
     );
 
