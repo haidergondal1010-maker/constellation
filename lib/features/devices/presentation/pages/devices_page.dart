@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/widgets.dart';
 import '../../data/services/device_preferences_service.dart';
 import '../../data/services/device_scan_snapshot_service.dart';
 import '../../data/services/device_scan_service.dart';
@@ -395,17 +396,13 @@ class _DevicesPageState extends State<DevicesPage> with WidgetsBindingObserver {
         : _devices;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       children: [
-        Text(
+        const PageHeader(
           'Local network devices',
-          style: Theme.of(context).textTheme.titleLarge,
+          subtitle:
+              'Devices appear when they are on this Wi-Fi and reply to ping.',
         ),
-        const SizedBox(height: 8),
-        const Text(
-          'Scan the Wi-Fi network your phone is connected to. Your laptop must be on the same Wi-Fi network and allow ping replies to be discovered.',
-        ),
-        const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () {
             Navigator.push(
@@ -559,48 +556,66 @@ class _DevicesPageState extends State<DevicesPage> with WidgetsBindingObserver {
             final settings = _settings(ip);
             final label = settings.label?.trim();
 
+            final theme = Theme.of(context);
+
             return Card(
-              child: ListTile(
-                leading: Icon(
-                  _deviceTypeIcon(_deviceTypes[ip]?.type ?? DeviceType.unknown),
-                ),
-                title: Text(label == null || label.isEmpty ? 'Device' : label),
-                subtitle: Column(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Type: ${_deviceTypes[ip]?.displayName ?? 'Unknown'}'),
-                    const SizedBox(height: 4),
-                    SelectableText('IP: $ip'),
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      'Hostname: ${_hostnames[ip] ?? 'Unavailable'}',
-                    ),
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      'MAC: ${_macAddresses[ip] ?? (_isScanning ? 'Fetching...' : 'Unavailable')}',
-                    ),
-                  ],
-                ),
-                trailing: Wrap(
-                  spacing: 0,
-                  children: [
-                    IconButton(
-                      tooltip: settings.isFavorite
-                          ? 'Remove from favorites'
-                          : 'Add to favorites',
-                      onPressed: () =>
-                          _updateSettings(ip, favorite: !settings.isFavorite),
-                      icon: Icon(
-                        settings.isFavorite ? Icons.star : Icons.star_border,
-                        color: settings.isFavorite
-                            ? Colors.amber.shade700
-                            : null,
+                    IconBadge(
+                      _deviceTypeIcon(
+                        _deviceTypes[ip]?.type ?? DeviceType.unknown,
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Rename device',
-                      onPressed: () => _rename(ip),
-                      icon: const Icon(Icons.edit_outlined),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label == null || label.isEmpty ? 'Device' : label,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          Text(_deviceTypes[ip]?.displayName ?? 'Unknown'),
+                          const SizedBox(height: 8),
+                          SelectableText(ip, style: theme.textTheme.titleSmall),
+                          SelectableText(
+                            'Hostname: ${_hostnames[ip] ?? 'Unavailable'}\n'
+                            'MAC: ${_macAddresses[ip] ?? (_isScanning ? 'Fetching...' : 'Unavailable')}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      children: [
+                        IconButton(
+                          tooltip: settings.isFavorite
+                              ? 'Remove from favorites'
+                              : 'Add to favorites',
+                          onPressed: () => _updateSettings(
+                            ip,
+                            favorite: !settings.isFavorite,
+                          ),
+                          icon: Icon(
+                            settings.isFavorite
+                                ? Icons.star
+                                : Icons.star_border,
+                            color: settings.isFavorite
+                                ? colors.secondary
+                                : null,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Rename device',
+                          onPressed: () => _rename(ip),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                      ],
                     ),
                   ],
                 ),
