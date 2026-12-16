@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/widgets.dart';
 import '../../domain/models/automation_settings.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -43,11 +44,10 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = automationSettings;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+    return ListView(
+        padding: const EdgeInsets.all(20),
         children: [
+          const PageHeader('Settings'),
           // Appearance
           Text('Appearance', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
@@ -266,7 +266,6 @@ class SettingsPage extends StatelessWidget {
             ),
           ),
         ],
-      ),
     );
   }
 }

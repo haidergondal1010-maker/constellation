@@ -150,7 +150,12 @@ class _AppShellState extends State<AppShell> {
           : AppBar(
               title: Row(
                 children: [
-                  const Icon(Icons.hub_outlined),
+                  Image.asset(
+                    'assets/icon/constellation_foreground.png',
+                    width: 34,
+                    height: 34,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   const SizedBox(width: 10),
                   const Text('Constellation'),
                 ],
@@ -160,6 +165,7 @@ class _AppShellState extends State<AppShell> {
           ? SafeArea(
               child: Row(
                 children: [
+                  
                   Container(
                     width: 68,
                     color: Theme.of(context).colorScheme.surface,
