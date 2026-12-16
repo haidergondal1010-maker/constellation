@@ -14,7 +14,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private var notificationChannel: MethodChannel? = null
-
+override fun popSystemNavigator(): Boolean {
+    moveTaskToBack(true)
+    return true
+}
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 

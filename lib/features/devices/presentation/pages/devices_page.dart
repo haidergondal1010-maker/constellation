@@ -227,7 +227,7 @@ class _DevicesPageState extends State<DevicesPage> with WidgetsBindingObserver {
       final result = await DeviceScanService().scan(
         concurrency: 32,
         onProgress: (completed, total) {
-          if (mounted) {
+          if (mounted && (completed % 8 == 0 || completed == total)) {
             setState(() {
               _completed = completed;
               _total = total;

@@ -41,10 +41,8 @@ class AppTheme {
       colorScheme: scheme,
       fontFamily: 'Manrope',
     );
-    TextStyle? title(TextStyle? style) => style?.copyWith(
-      fontFamily: serif,
-      fontWeight: FontWeight.w400,
-    );
+    TextStyle? title(TextStyle? style) =>
+        style?.copyWith(fontFamily: serif, fontWeight: FontWeight.w400);
     final text = base.textTheme.copyWith(
       headlineMedium: title(base.textTheme.headlineMedium),
       headlineSmall: title(base.textTheme.headlineSmall),

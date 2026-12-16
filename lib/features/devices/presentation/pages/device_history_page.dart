@@ -571,7 +571,7 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
                     initialValue: _selectedFilter,
                     decoration: const InputDecoration(
                       labelText: 'Filter events',
-                                          ),
+                    ),
                     items: const [
                       DropdownMenuItem(value: null, child: Text('All events')),
                       DropdownMenuItem(
@@ -601,7 +601,7 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
                     initialValue: _dateFilter,
                     decoration: const InputDecoration(
                       labelText: 'Filter by date',
-                                          ),
+                    ),
                     items: const [
                       DropdownMenuItem(value: 'all', child: Text('All dates')),
                       DropdownMenuItem(value: 'today', child: Text('Today')),

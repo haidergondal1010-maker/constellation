@@ -103,6 +103,7 @@ class _ConstellationAppState extends State<ConstellationApp> {
     });
 
     try {
+      await _automationSettingsService.save(settings);
       if (settings.backgroundTrafficMonitoring !=
           previousSettings.backgroundTrafficMonitoring) {
         if (settings.backgroundTrafficMonitoring) {
@@ -122,8 +123,6 @@ class _ConstellationAppState extends State<ConstellationApp> {
           await _backgroundTrafficService.hideQuickActionsNotification();
         }
       }
-
-      await _automationSettingsService.save(settings);
 
       await _speedTestScheduler.updateSchedule(
         enabled: settings.periodicSpeedTest,
