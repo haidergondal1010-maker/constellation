@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'launch_overlay.dart';
+import 'intro_overlay.dart';
+
 import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/devices/presentation/pages/devices_page.dart';
 import '../features/network/presentation/pages/network_page.dart';
@@ -50,6 +53,24 @@ class _AppShellState extends State<AppShell> {
   int _quickScanRequest = 0;
   int _quickSpeedTestRequest = 0;
   int? _discoveredDeviceCount;
+  bool _dashboardReady = false;
+  bool _launched = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _buildShell(context),
+        if (_launched) const IntroOverlay(),
+        if (!_launched)
+          LaunchOverlay(
+            ready: _dashboardReady,
+            onDone: () => setState(() => _launched = true),
+          ),
+      ],
+    );
+  }
 
   void _handleDeviceScanCompleted(int count) {
     setState(() {
@@ -102,8 +123,7 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildShell(BuildContext context) {
     final isLandscape =
         MediaQuery.of(context).orientation == Orientation.landscape;
 
@@ -112,6 +132,7 @@ class _AppShellState extends State<AppShell> {
       children: [
         DashboardPage(
           key: const ValueKey('dashboard_page'),
+          onReady: () => setState(() => _dashboardReady = true),
           discoveredDevicesCount: _discoveredDeviceCount,
           locationPermissionRequester: widget.locationPermissionRequester,
           networkService: widget.networkService,
@@ -148,12 +169,16 @@ class _AppShellState extends State<AppShell> {
       appBar: isLandscape
           ? null
           : AppBar(
-              title: Row(
-                children: [
-                  const Icon(Icons.hub_outlined),
-                  const SizedBox(width: 10),
-                  const Text('Constellation'),
-                ],
+              toolbarHeight: 64,
+              centerTitle: true,
+              title: Opacity(
+                opacity: _launched ? 1 : 0,
+                child: Image.asset(
+                  'assets/icon/constellation_foreground.png',
+                  width: 40,
+                  height: 40,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
             ),
       body: isLandscape
@@ -167,11 +192,15 @@ class _AppShellState extends State<AppShell> {
                       children: [
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Image.asset(
-                            'assets/icon/constellation_foreground.png',
-                            width: 42,
-                            height: 42,
-                            fit: BoxFit.contain,
+                          child: Opacity(
+                            opacity: _launched ? 1 : 0,
+                            child: Image.asset(
+                              'assets/icon/constellation_foreground.png',
+                              width: 42,
+                              height: 42,
+                              fit: BoxFit.contain,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
                           ),
                         ),
                         const Divider(height: 1, thickness: 1),

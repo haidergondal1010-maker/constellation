@@ -1,4 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+
+import 'dart:async';
+import 'dart:io';
+
+import '../../../app/theme.dart';
+import '../../../app/widgets.dart';
+
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,9 +33,11 @@ class DashboardPage extends StatefulWidget {
   final bool autoSpeedTestOnLaunch;
   final bool automationSettingsLoaded;
   final int quickSpeedTestRequest;
+  final VoidCallback? onReady;
 
   DashboardPage({
     super.key,
+    this.onReady,
     this.discoveredDevicesCount,
     this.autoSpeedTestOnLaunch = false,
     this.automationSettingsLoaded = false,
@@ -231,7 +240,7 @@ class _DashboardPageState extends State<DashboardPage>
           _isLoading = false;
           _hasCompletedInitialLoad = true;
         });
-
+        widget.onReady?.call();
         _checkLaunchSpeedTest();
       }
     }
@@ -253,6 +262,28 @@ class _DashboardPageState extends State<DashboardPage>
     return value;
   }
 
+  String _friendlySpeedError(Object e) {
+    if (e is SpeedTestAlreadyRunningException) {
+      return 'A speed test is already running. Please wait for it to finish.';
+    }
+    if (e is TimeoutException) {
+      return 'The test took too long. Try again on a stronger connection.';
+    }
+    if (e is SocketException) {
+      return "Couldn't reach the test server. Check your internet connection and try again.";
+    }
+    if (e is HandshakeException) {
+      return "Couldn't connect securely. Check your phone's date and time, or whether this Wi-Fi needs you to sign in.";
+    }
+    if (e is HttpException) {
+      if (e.message.contains('429')) {
+        return 'Too many tests in a short time. Wait a few minutes, then try again.';
+      }
+      return "The speed test didn't complete. Please try again in a moment.";
+    }
+    return "Something went wrong during the speed test. Please try again.";
+  }
+
   Future<void> _runSpeedTest() async {
     if (_speedTestInProgress) return;
     _speedTestInProgress = true;
@@ -268,6 +299,9 @@ class _DashboardPageState extends State<DashboardPage>
       final result = await _speedTestService.runTest(
         onProgress: (stage, progress) {
           if (!mounted) return;
+          if (progress < 1 && (progress - _speedTestProgress).abs() < 0.02) {
+            return;
+          }
 
           setState(() {
             _speedTestStage = stage == 'download'
@@ -303,10 +337,10 @@ class _DashboardPageState extends State<DashboardPage>
     } catch (e) {
       if (!mounted) return;
 
+      debugPrint('Speed test failed: $e');
+
       setState(() {
-        _speedTestError = e is SpeedTestAlreadyRunningException
-            ? 'Another speed test is already running. Please wait.'
-            : 'Speed test failed: $e';
+        _speedTestError = _friendlySpeedError(e);
       });
     } finally {
       if (mounted) {
@@ -336,116 +370,20 @@ class _DashboardPageState extends State<DashboardPage>
   @override
   Widget build(BuildContext context) {
     if (!_hasCompletedInitialLoad) {
-      return const _DashboardLoadingView();
+      return const SizedBox.shrink();
     }
 
     final colors = Theme.of(context).colorScheme;
-    final isLandscape =
-        MediaQuery.of(context).orientation == Orientation.landscape;
-    final availableWidth =
-        MediaQuery.sizeOf(context).width - (isLandscape ? 69 : 0);
-    final cardWidth = (availableWidth - 44) / 2;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       children: [
-        Text(
-          'Your network at a glance',
-          style: Theme.of(context).textTheme.titleMedium,
+        const PageHeader('Your network at a glance'),
+        _ConstellationCard(
+          wifiName: _wifiName ?? 'Not checked',
+          network: _networkAvailable,
+          internet: _internetAvailable,
         ),
-        const SizedBox(height: 16),
-
-        Card(
-          child: ListTile(
-            leading: Icon(
-              _networkAvailable == true
-                  ? Icons.cloud_done_outlined
-                  : _networkAvailable == false
-                  ? Icons.cloud_off_outlined
-                  : Icons.cloud_outlined,
-            ),
-            title: const Text('Connection status'),
-            subtitle: Text(
-              _isLoading && _networkAvailable == null
-                  ? 'Checking connection...'
-                  : _networkAvailable == true
-                  ? 'A network connection is available'
-                  : _networkAvailable == false
-                  ? 'No network connection detected'
-                  : 'Not checked',
-            ),
-          ),
-        ),
-
-        Card(
-          child: ListTile(
-            leading: Icon(
-              _internetAvailable == true
-                  ? Icons.public
-                  : _internetAvailable == false
-                  ? Icons.public_off
-                  : Icons.language,
-            ),
-            title: const Text('Internet access'),
-            subtitle: Text(
-              _isLoading && _internetAvailable == null
-                  ? 'Checking internet access...'
-                  : _internetAvailable == true
-                  ? 'Internet is reachable'
-                  : _internetAvailable == false
-                  ? 'Internet could not be reached'
-                  : 'Not checked',
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 12),
-
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    Icons.wifi,
-                    size: 30,
-                    color: colors.onPrimaryContainer,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Wi-Fi network',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        _wifiName ?? 'Not checked',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _isLoading
-                            ? 'Reading network information...'
-                            : 'Information reported by your phone',
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-
         const SizedBox(height: 12),
 
         Card(
@@ -489,23 +427,11 @@ class _DashboardPageState extends State<DashboardPage>
         Text('Performance', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
 
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
+        Row(
           children: [
-            SizedBox(
-              width: cardWidth,
+            Expanded(
               child: _MetricCard(
-                icon: Icons.speed,
-                label: 'Latency',
-                value: _isLoading ? '...' : _latencyMs?.toString() ?? '--',
-                unit: 'ms',
-              ),
-            ),
-            SizedBox(
-              width: cardWidth,
-              child: _MetricCard(
-                icon: Icons.download,
+                icon: Icons.south,
                 label: 'Download',
                 value: _isTestingSpeed
                     ? '...'
@@ -513,10 +439,10 @@ class _DashboardPageState extends State<DashboardPage>
                 unit: 'Mbps',
               ),
             ),
-            SizedBox(
-              width: cardWidth,
+            const SizedBox(width: 10),
+            Expanded(
               child: _MetricCard(
-                icon: Icons.upload,
+                icon: Icons.north,
                 label: 'Upload',
                 value: _isTestingSpeed
                     ? '...'
@@ -524,13 +450,25 @@ class _DashboardPageState extends State<DashboardPage>
                 unit: 'Mbps',
               ),
             ),
-            SizedBox(
-              width: cardWidth,
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: _MetricCard(
+                icon: Icons.speed,
+                label: 'Latency',
+                value: _isLoading ? '...' : _latencyMs?.toString() ?? '--',
+                unit: 'ms',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
               child: _MetricCard(
                 icon: Icons.devices,
                 label: 'Devices',
                 value: widget.discoveredDevicesCount?.toString() ?? '--',
-                unit: 'discovered',
+                unit: 'found',
               ),
             ),
           ],
@@ -573,62 +511,7 @@ class _DashboardPageState extends State<DashboardPage>
           const SizedBox(height: 8),
           Text(_speedTestError!, style: TextStyle(color: colors.error)),
         ],
-
-        const SizedBox(height: 24),
-
-        Text('Recent activity', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Icon(Icons.info_outline),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'No activity recorded yet. '
-                    'Network events will appear here when monitoring is added.',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ],
-    );
-  }
-}
-
-class _DashboardLoadingView extends StatelessWidget {
-  const _DashboardLoadingView();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.hub_rounded, size: 56, color: colors.primary),
-          const SizedBox(height: 20),
-          Text(
-            'Constellation',
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          const Text('Preparing your network dashboard...'),
-          const SizedBox(height: 24),
-          const SizedBox(
-            width: 28,
-            height: 28,
-            child: CircularProgressIndicator(strokeWidth: 3),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -669,23 +552,137 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: colors.primary, size: 24),
-            const SizedBox(height: 14),
-            Text(label, style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            Text(value, style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 4),
-            Text(unit, style: Theme.of(context).textTheme.bodySmall),
+            Row(
+              children: [
+                Icon(icon, size: 16, color: theme.colorScheme.secondary),
+                const SizedBox(width: 6),
+                Text(label, style: TextStyle(color: muted)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            FittedBox(
+              child: Text.rich(
+                TextSpan(
+                  text: value,
+                  style: theme.textTheme.headlineMedium,
+                  children: [
+                    TextSpan(
+                      text: ' $unit',
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Phone, router and internet drawn as three stars. A link lights up
+/// only when that hop is confirmed.
+class _ConstellationCard extends StatelessWidget {
+  final String wifiName;
+  final bool? network;
+  final bool? internet;
+
+  const _ConstellationCard({
+    required this.wifiName,
+    required this.network,
+    required this.internet,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const ivory = Color(0xFFF4F1E8);
+    final status = network == false
+        ? 'No network connection detected'
+        : internet == true
+        ? 'Internet is reachable'
+        : internet == false
+        ? 'Internet could not be reached'
+        : 'Not checked';
+
+    Widget star(IconData icon, String label, bool lit) => Column(
+      children: [
+        Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0xFF1B2340),
+            border: Border.all(color: lit ? AppTheme.gold : Colors.white24),
+          ),
+          child: Icon(
+            icon,
+            size: 21,
+            color: lit ? AppTheme.gold : Colors.white38,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white70, fontSize: 12),
+        ),
+      ],
+    );
+
+    Widget link(bool lit) => Expanded(
+      child: Container(
+        height: 1,
+        margin: const EdgeInsets.only(left: 8, right: 8, bottom: 22),
+        color: lit ? AppTheme.gold : Colors.white24,
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(22),
+      margin: const EdgeInsets.only(bottom: 5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF26345C), Color(0xFF111729)],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Wi-Fi network', style: TextStyle(color: Colors.white60)),
+          const SizedBox(height: 2),
+          Text(
+            wifiName,
+            style: const TextStyle(
+              fontFamily: AppTheme.serif,
+              fontSize: 28,
+              color: ivory,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(status, style: const TextStyle(color: ivory)),
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              star(Icons.phone_android, 'Phone', network == true),
+              link(network == true),
+              star(Icons.router_outlined, 'Router', network == true),
+              link(internet == true),
+              star(Icons.public, 'Internet', internet == true),
+            ],
+          ),
+        ],
       ),
     );
   }

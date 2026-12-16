@@ -4,8 +4,11 @@ package dev.haidergondal1010maker.constellation_native
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.net.TrafficStats
 import android.util.Log
+import kotlin.concurrent.thread
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodChannel
 
@@ -140,8 +143,11 @@ class ConstellationNativePlugin : FlutterPlugin {
 }
 
                 "getNeighborMacs" -> {
-                    result.success(getNeighborMacs())
-                }
+    thread {
+        val macs = getNeighborMacs()
+        Handler(Looper.getMainLooper()).post { result.success(macs) }
+    }
+}
 
                 else -> result.notImplemented()
             }

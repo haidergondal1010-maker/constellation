@@ -18,7 +18,7 @@ class AutomationSettings {
     this.periodicDeviceScan = false,
     this.deviceScanIntervalMinutes = 60,
     this.backgroundTrafficMonitoring = false,
-    this.persistentNotification = true,
+    this.persistentNotification = false,
   });
 
   AutomationSettings copyWith({

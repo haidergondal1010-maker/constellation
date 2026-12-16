@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import '../../domain/models/device_type.dart';
 import 'device_type_recognition_service.dart';
 import '../../../network/data/services/network_info_service.dart';
@@ -21,31 +23,25 @@ class DeviceDiscoveryService {
   Future<Map<String, String>> getDiscoveredHostnames(
     Iterable<String> ipAddresses,
   ) async {
-    final results = await Future.wait(
-      ipAddresses.map((ip) async {
-        try {
-          final address = InternetAddress.tryParse(ip);
-          if (address == null) return null;
+    final ips = ipAddresses.toList();
+    final names = <String, String>{};
 
-          final resolved = await address.reverse().timeout(
-            const Duration(seconds: 2),
-          );
-
-          final hostname = resolved.host.trim();
-
-          if (hostname.isEmpty || hostname == ip) return null;
-
-          return MapEntry(ip, hostname);
-        } catch (_) {
-          return null;
-        }
-      }),
-    );
-
-    return {
-      for (final entry in results)
-        if (entry != null) entry.key: entry.value,
-    };
+    for (var i = 0; i < ips.length; i += 4) {
+      await Future.wait(
+        ips.skip(i).take(4).map((ip) async {
+          try {
+            final resolved = await InternetAddress(ip)
+                .reverse()
+                .timeout(const Duration(seconds: 4));
+            final host = resolved.host.trim();
+            if (host.isNotEmpty && host != ip) names[ip] = host;
+          } catch (error) {
+            debugPrint('No hostname for $ip: $error');
+          }
+        }),
+      );
+    }
+    return names;
   }
 
   Future<Map<String, DeviceTypeResult>> recognizeDiscoveredDevices(

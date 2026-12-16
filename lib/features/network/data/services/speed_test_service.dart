@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:io';
 import 'dart:math';
 
@@ -127,10 +128,8 @@ class SpeedTestService {
     final random = Random();
     const dataSize = 2000000;
 
-    final data = List<int>.generate(
-      dataSize,
-      (_) => random.nextInt(256),
-      growable: false,
+    final block = Uint8List.fromList(
+      List.generate(65536, (_) => random.nextInt(256)),
     );
 
     final stopwatch = Stopwatch()..start();
@@ -140,14 +139,14 @@ class SpeedTestService {
 
       request.headers.contentType = ContentType('application', 'octet-stream');
 
-      request.contentLength = data.length;
+      request.contentLength = dataSize;
 
       const chunkSize = 65536;
 
-      for (var offset = 0; offset < data.length; offset += chunkSize) {
-        final end = min(offset + chunkSize, data.length);
-        request.add(data.sublist(offset, end));
-        onProgress?.call(end / data.length);
+      for (var offset = 0; offset < dataSize; offset += chunkSize) {
+        final end = min(offset + chunkSize, dataSize);
+        request.add(Uint8List.sublistView(block, 0, end - offset));
+        onProgress?.call(end / dataSize);
       }
 
       final response = await request.close().timeout(
@@ -166,7 +165,7 @@ class SpeedTestService {
         throw Exception('Upload completed too quickly to measure.');
       }
 
-      return data.length * 8 / stopwatch.elapsedMilliseconds / 1000;
+      return dataSize * 8 / stopwatch.elapsedMilliseconds / 1000;
     } finally {
       client.close(force: true);
     }

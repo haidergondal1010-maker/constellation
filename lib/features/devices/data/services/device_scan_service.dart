@@ -64,7 +64,17 @@ class DeviceScanService {
     final macAddresses = await _discoveryService.getDiscoveredMacAddresses();
 
     final hostnames = await _discoveryService.getDiscoveredHostnames(devices);
-
+    final previous = await _snapshotService.load();
+    if (previous != null) {
+      for (final old in previous.hostnames.entries) {
+        final mac = previous.macAddresses[old.key];
+        for (final ip in devices) {
+          if (mac != null && macAddresses[ip] == mac) {
+            hostnames.putIfAbsent(ip, () => old.value);
+          }
+        }
+      }
+    }
     final deviceTypes = await _discoveryService.recognizeDiscoveredDevices(
       devices,
       hostnames: hostnames,

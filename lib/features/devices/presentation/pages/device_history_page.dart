@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/widgets.dart';
 import '../../data/services/device_history_service.dart';
 import '../../domain/models/device_history_event.dart';
 import '../../domain/models/device_history_record.dart';
@@ -416,7 +417,7 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
         padding: const EdgeInsets.all(12),
         child: Column(
           children: [
-            Icon(icon),
+            IconBadge(icon),
             const SizedBox(height: 8),
             Text(value, style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 4),
@@ -525,10 +526,13 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
                     ..._records.map(
                       (record) => Card(
                         child: ListTile(
-                          leading: Icon(
+                          leading: IconBadge(
                             record.isPresent
                                 ? Icons.devices
                                 : Icons.devices_other,
+                            color: record.isPresent
+                                ? Theme.of(context).colorScheme.tertiary
+                                : Theme.of(context).colorScheme.outline,
                           ),
                           title: Text(
                             record.hostname?.isNotEmpty == true
@@ -567,7 +571,6 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
                     initialValue: _selectedFilter,
                     decoration: const InputDecoration(
                       labelText: 'Filter events',
-                      border: OutlineInputBorder(),
                     ),
                     items: const [
                       DropdownMenuItem(value: null, child: Text('All events')),
@@ -598,7 +601,6 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
                     initialValue: _dateFilter,
                     decoration: const InputDecoration(
                       labelText: 'Filter by date',
-                      border: OutlineInputBorder(),
                     ),
                     items: const [
                       DropdownMenuItem(value: 'all', child: Text('All dates')),
@@ -689,7 +691,7 @@ class _DeviceHistoryPageState extends State<DeviceHistoryPage> {
                     ...visibleEvents.map(
                       (event) => Card(
                         child: ListTile(
-                          leading: Icon(_eventIcon(event.type)),
+                          leading: IconBadge(_eventIcon(event.type)),
                           title: Text(_eventTitle(event.type)),
                           subtitle: Text(
                             '${event.hostname?.isNotEmpty == true ? event.hostname : event.ipAddress}\n'

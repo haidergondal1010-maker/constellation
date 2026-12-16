@@ -29,7 +29,7 @@ class AutomationSettingsService {
       deviceScanIntervalMinutes: prefs.getInt(_deviceScanInterval) ?? 60,
       backgroundTrafficMonitoring:
           prefs.getBool(_backgroundTrafficMonitoring) ?? false,
-      persistentNotification: prefs.getBool(_persistentNotification) ?? true,
+      persistentNotification: prefs.getBool(_persistentNotification) ?? false,
     );
   }
 
